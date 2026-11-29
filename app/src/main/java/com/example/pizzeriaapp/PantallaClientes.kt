@@ -13,7 +13,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 
 @Composable
-fun PantallaClientes(viewModel: ResumenViewModel) {
+fun PantallaClientes(
+    viewModel: ResumenViewModel,
+    habilitado: Boolean
+) {
     var nombreCliente by rememberSaveable { mutableStateOf("") }
     var direccion by rememberSaveable { mutableStateOf("") }
     var telefono by rememberSaveable { mutableStateOf("") }
@@ -54,6 +57,7 @@ fun PantallaClientes(viewModel: ResumenViewModel) {
         )
 
         Button(
+            enabled = habilitado,
             onClick = {
                 if (viewModel.registrarCliente(
                     nombreCliente,

@@ -13,7 +13,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 
 @Composable
-fun PantallaProductos(viewModel: ResumenViewModel) {
+fun PantallaProductos(
+    viewModel: ResumenViewModel,
+    habilitado: Boolean
+) {
     var nombreProducto by rememberSaveable { mutableStateOf("") }
     var precioProducto by rememberSaveable { mutableStateOf("") }
 
@@ -38,6 +41,7 @@ fun PantallaProductos(viewModel: ResumenViewModel) {
         )
 
         Button(
+            enabled = habilitado,
             onClick = {
                 if (viewModel.registrarProducto(
                     nombreProducto,

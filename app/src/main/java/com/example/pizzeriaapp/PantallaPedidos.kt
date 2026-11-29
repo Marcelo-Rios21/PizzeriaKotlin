@@ -8,7 +8,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 
 @Composable
-fun PantallaPedidos(viewModel: ResumenViewModel) {
+fun PantallaPedidos(
+    viewModel: ResumenViewModel,
+    habilitado: Boolean
+) {
     ContenidoPantalla {
         Text(
             text = "Registrar pedido",
@@ -20,6 +23,7 @@ fun PantallaPedidos(viewModel: ResumenViewModel) {
         )
 
         Button(
+            enabled = habilitado,
             onClick = { viewModel.registrarPedido() },
             modifier = Modifier.fillMaxWidth()
         ) {

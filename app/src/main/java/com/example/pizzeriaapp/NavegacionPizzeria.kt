@@ -7,12 +7,16 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -32,6 +36,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.livedata.observeAsState
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.first
@@ -71,6 +76,19 @@ fun NavegacionPizzeria(
     }
 
     val mensaje by viewModel.mensaje.observeAsState()
+    val progreso by viewModel.progreso.observeAsState()
+
+    val procesando = progreso != null
+
+    var ultimoTextoProgreso by remember {
+        mutableStateOf("Cargando datos...")
+    }
+
+    LaunchedEffect(progreso) {
+        progreso?.let {
+            ultimoTextoProgreso = it
+        }
+    }
 
     LaunchedEffect(destino) {
         if (destino != pantallaActual) {
@@ -192,15 +210,39 @@ fun NavegacionPizzeria(
                                 )
 
                             PantallaPizzeria.CLIENTES ->
-                                PantallaClientes(viewModel)
+                                PantallaClientes(viewModel, habilitado = !procesando)
 
                             PantallaPizzeria.PRODUCTOS ->
-                                PantallaProductos(viewModel)
+                                PantallaProductos(viewModel, habilitado = !procesando)
 
                             PantallaPizzeria.PEDIDOS ->
-                                PantallaPedidos(viewModel)
+                                PantallaPedidos(viewModel, habilitado = !procesando)
                         }
                     }
+                }
+            }
+
+            androidx.compose.animation.AnimatedVisibility(
+                visible = procesando,
+                enter = fadeIn(tween(150)),
+                exit = fadeOut(tween(150))
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(24.dp),
+                        strokeWidth = 3.dp
+                    )
+
+                    Text(
+                        text = progreso ?: ultimoTextoProgreso,
+                        style = MaterialTheme.typography.bodyMedium
+                    )
                 }
             }
 
