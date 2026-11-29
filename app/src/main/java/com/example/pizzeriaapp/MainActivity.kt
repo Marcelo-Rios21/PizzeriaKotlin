@@ -4,9 +4,6 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -21,7 +18,6 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
-        // Conservar demostracion de calculo de S4.
         val cliente = Cliente(
             "Cliente de ejemplo",
             "Direccion de ejemplo",
@@ -48,13 +44,10 @@ class MainActivity : ComponentActivity() {
             PizzeriaAppTheme {
                 val resumenViewModel: ResumenViewModel = viewModel()
 
-                Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
-                    PantallaResumen(
-                        viewModel = resumenViewModel,
-                        totalEjemplo = totalEjemplo,
-                        modifier = Modifier.padding(innerPadding)
-                    )
-                }
+                NavegacionPizzeria(
+                    viewModel = resumenViewModel,
+                    totalEjemplo = totalEjemplo
+                )
             }
         }
     }
