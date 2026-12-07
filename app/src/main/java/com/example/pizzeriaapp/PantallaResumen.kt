@@ -1,5 +1,7 @@
 package com.example.pizzeriaapp
 
+import com.example.pizzeriaapp.model.ResumenPizzeria
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope

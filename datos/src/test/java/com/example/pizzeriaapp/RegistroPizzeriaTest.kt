@@ -1,5 +1,11 @@
 package com.example.pizzeriaapp
 
+import com.example.pizzeriaapp.local.RegistroPizzeria
+import com.example.pizzeriaapp.model.Cliente
+import com.example.pizzeriaapp.model.Producto
+
+import java.time.LocalDate
+
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -54,7 +60,7 @@ class RegistroPizzeriaTest {
         registro.registrarCliente(ultimoCliente)
         registro.registrarProducto(pizza)
 
-        val pedido = registro.registrarPedido()
+        val pedido = registro.registrarPedido(LocalDate.of(2026, 11, 14))
 
         assertEquals(ultimoCliente, pedido.cliente)
         assertEquals(pizza, pedido.productos.single())

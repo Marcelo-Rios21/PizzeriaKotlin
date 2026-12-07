@@ -1,4 +1,4 @@
-package com.example.pizzeriaapp
+package com.example.pizzeriaapp.model
 
 import java.time.LocalDate
 

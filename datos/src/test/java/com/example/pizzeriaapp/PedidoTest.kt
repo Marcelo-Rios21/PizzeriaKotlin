@@ -1,5 +1,10 @@
 package com.example.pizzeriaapp
 
+import com.example.pizzeriaapp.model.Cliente
+import com.example.pizzeriaapp.model.Pedido
+import com.example.pizzeriaapp.model.Producto
+import com.example.pizzeriaapp.model.Repartidor
+
 import java.time.LocalDate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

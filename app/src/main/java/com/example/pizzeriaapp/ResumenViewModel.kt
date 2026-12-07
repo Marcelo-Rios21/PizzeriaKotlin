@@ -1,5 +1,10 @@
 package com.example.pizzeriaapp
 
+import com.example.pizzeriaapp.repository.PizzeriaRepositorioLocal
+import com.example.pizzeriaapp.model.Cliente
+import com.example.pizzeriaapp.model.Producto
+import com.example.pizzeriaapp.model.ResumenPizzeria
+
 import android.os.SystemClock
 import android.util.Log
 import androidx.lifecycle.LiveData
@@ -14,7 +19,7 @@ import kotlinx.coroutines.withContext
 
 class ResumenViewModel : ViewModel() {
 
-    private val registro = RegistroPizzeria()
+    private val registro = PizzeriaRepositorioLocal()
 
     private val _resumen = MutableLiveData(
         ResumenPizzeria(0, 0, null)
@@ -132,7 +137,7 @@ class ResumenViewModel : ViewModel() {
                         error.message ?: "No se pudo completar la operación."
                     }
 
-                    registro.resumen() to mensajeOperacion
+                    registro.resumen.value to mensajeOperacion
                 }
 
                 // Duracion visual minima del indicador.
@@ -168,7 +173,7 @@ class ResumenViewModel : ViewModel() {
     }
 
     private fun actualizarResumen(texto: String) {
-        _resumen.value = registro.resumen()
+        _resumen.value = registro.resumen.value
         _mensaje.value = texto
     }
 

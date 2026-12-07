@@ -1,5 +1,9 @@
 package com.example.pizzeriaapp
 
+import com.example.pizzeriaapp.model.Cliente
+import com.example.pizzeriaapp.model.Pedido
+import com.example.pizzeriaapp.model.Producto
+
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
