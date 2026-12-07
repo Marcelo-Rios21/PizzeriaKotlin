@@ -1,4 +1,4 @@
-package com.example.pizzeriaapp
+package com.example.pizzeriaapp.view
 
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Button
@@ -6,20 +6,17 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import com.example.pizzeriaapp.viewmodel.EstadoProducto
 
 @Composable
 fun PantallaProductos(
-    viewModel: ResumenViewModel,
-    habilitado: Boolean
+    estado: EstadoProducto,
+    habilitado: Boolean,
+    onNombreChange: (String) -> Unit,
+    onPrecioChange: (String) -> Unit,
+    onRegistrar: () -> Unit
 ) {
-    var nombreProducto by rememberSaveable { mutableStateOf("") }
-    var precioProducto by rememberSaveable { mutableStateOf("") }
-
     ContenidoPantalla {
         Text(
             text = "Registrar producto",
@@ -27,33 +24,27 @@ fun PantallaProductos(
         )
 
         OutlinedTextField(
-            value = nombreProducto,
-            onValueChange = { nombreProducto = it },
+            value = estado.nombre,
+            onValueChange = onNombreChange,
             label = { Text("Nombre del producto") },
             modifier = Modifier.fillMaxWidth()
         )
 
         OutlinedTextField(
-            value = precioProducto,
-            onValueChange = { precioProducto = it },
+            value = estado.precio,
+            onValueChange = onPrecioChange,
             label = { Text("Precio en CLP") },
             modifier = Modifier.fillMaxWidth()
         )
 
         Button(
             enabled = habilitado,
-            onClick = {
-                if (viewModel.registrarProducto(
-                    nombreProducto,
-                    precioProducto
-                )) {
-                    nombreProducto = ""
-                    precioProducto = ""
-                }
-            },
+            onClick = onRegistrar,
             modifier = Modifier.fillMaxWidth()
         ) {
             Text("Registrar producto")
         }
+
+        MensajePantalla(estado.mensaje)
     }
 }

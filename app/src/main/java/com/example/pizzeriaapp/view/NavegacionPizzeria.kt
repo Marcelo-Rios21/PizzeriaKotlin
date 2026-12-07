@@ -1,22 +1,24 @@
-package com.example.pizzeriaapp
+package com.example.pizzeriaapp.view
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.DropdownMenu
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -28,17 +30,24 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.livedata.observeAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
-import androidx.compose.runtime.livedata.observeAsState
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
+import com.example.pizzeriaapp.R
+import com.example.pizzeriaapp.model.ResumenPizzeria
+import com.example.pizzeriaapp.viewmodel.ConsultaViewModel
+import com.example.pizzeriaapp.viewmodel.EstadoCliente
+import com.example.pizzeriaapp.viewmodel.EstadoProducto
+import com.example.pizzeriaapp.viewmodel.MainViewModel
+import com.example.pizzeriaapp.viewmodel.RegistroViewModel
 import kotlinx.coroutines.flow.first
 
 private enum class PantallaPizzeria(
@@ -54,8 +63,9 @@ private enum class PantallaPizzeria(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NavegacionPizzeria(
-    viewModel: ResumenViewModel,
-    totalEjemplo: Int
+    mainViewModel: MainViewModel,
+    registroViewModel: RegistroViewModel,
+    consultaViewModel: ConsultaViewModel
 ) {
     var destino by rememberSaveable {
         mutableStateOf(PantallaPizzeria.INICIO.name)
@@ -75,13 +85,80 @@ fun NavegacionPizzeria(
         MutableTransitionState(false)
     }
 
-    val mensaje by viewModel.mensaje.observeAsState()
-    val progreso by viewModel.progreso.observeAsState()
+    // Estados observables de cada ViewModel.
+
+    val resumen by mainViewModel.resumen.observeAsState(
+        ResumenPizzeria(0, 0, null)
+    )
+
+    val mensajeInicio by mainViewModel.mensaje.observeAsState()
+
+    val cliente by registroViewModel.cliente.observeAsState(
+        EstadoCliente()
+    )
+
+    val mensajePedido by
+        registroViewModel.mensajePedido.observeAsState()
+
+    val producto by consultaViewModel.producto.observeAsState(
+        EstadoProducto()
+    )
+
+    val progreso by mainViewModel.progreso.observeAsState()
 
     val procesando = progreso != null
 
+    val registrosHabilitados =
+        !procesando && destino == pantallaActual
+
     var ultimoTextoProgreso by remember {
         mutableStateOf("Cargando datos...")
+    }
+
+    // Limpieza de mensajes al abandonar una pantalla.
+
+    fun limpiarMensaje(pantalla: PantallaPizzeria) {
+        when (pantalla) {
+            PantallaPizzeria.INICIO ->
+                mainViewModel.limpiarMensaje()
+
+            PantallaPizzeria.CLIENTES ->
+                registroViewModel.limpiarMensajeCliente()
+
+            PantallaPizzeria.PRODUCTOS ->
+                consultaViewModel.limpiarMensaje()
+
+            PantallaPizzeria.PEDIDOS ->
+                registroViewModel.limpiarMensajePedido()
+        }
+    }
+
+    fun navegar(pantalla: PantallaPizzeria) {
+        menuAbierto = false
+
+        if (destino == pantalla.name) {
+            return
+        }
+
+        limpiarMensaje(
+            PantallaPizzeria.valueOf(destino)
+        )
+
+        destino = pantalla.name
+    }
+
+    // Impide solicitudes desde una vista que esta saliendo.
+
+    fun puedeRegistrar(pantalla: PantallaPizzeria): Boolean {
+        return !procesando &&
+            destino == pantalla.name &&
+            pantallaActual == pantalla.name
+    }
+
+    LaunchedEffect(Unit) {
+        if (destino != PantallaPizzeria.INICIO.name) {
+            mainViewModel.limpiarMensaje()
+        }
     }
 
     LaunchedEffect(progreso) {
@@ -89,6 +166,8 @@ fun NavegacionPizzeria(
             ultimoTextoProgreso = it
         }
     }
+
+    // Conservacion de las transiciones Fade In y Fade Out.
 
     LaunchedEffect(destino) {
         if (destino != pantallaActual) {
@@ -109,8 +188,7 @@ fun NavegacionPizzeria(
         enabled = destino != PantallaPizzeria.INICIO.name ||
             pantallaActual != PantallaPizzeria.INICIO.name
     ) {
-        menuAbierto = false
-        destino = PantallaPizzeria.INICIO.name
+        navegar(PantallaPizzeria.INICIO)
     }
 
     Scaffold(
@@ -159,8 +237,7 @@ fun NavegacionPizzeria(
                                         )
                                     },
                                     onClick = {
-                                        menuAbierto = false
-                                        destino = pantalla.name
+                                        navegar(pantalla)
                                     }
                                 )
                             }
@@ -183,18 +260,8 @@ fun NavegacionPizzeria(
                     .weight(1f)
                     .fillMaxWidth()
             ) {
-                androidx.compose.animation.AnimatedVisibility(
+                TransicionPantalla(
                     visibleState = visibilidad,
-                    enter = fadeIn(
-                        animationSpec = tween(
-                            durationMillis = 350
-                        )
-                    ),
-                    exit = fadeOut(
-                        animationSpec = tween(
-                            durationMillis = 250
-                        )
-                    ),
                     modifier = Modifier.fillMaxSize()
                 ) {
                     estadosPantallas.SaveableStateProvider(
@@ -205,24 +272,60 @@ fun NavegacionPizzeria(
                         ) {
                             PantallaPizzeria.INICIO ->
                                 PantallaResumen(
-                                    viewModel = viewModel,
-                                    totalEjemplo = totalEjemplo
+                                    resumen = resumen,
+                                    mensaje = mensajeInicio
                                 )
 
                             PantallaPizzeria.CLIENTES ->
-                                PantallaClientes(viewModel, habilitado = !procesando)
+                                PantallaClientes(
+                                    estado = cliente,
+                                    habilitado = registrosHabilitados,
+                                    onNombreChange =
+                                        registroViewModel::cambiarNombre,
+                                    onDireccionChange =
+                                        registroViewModel::cambiarDireccion,
+                                    onTelefonoChange =
+                                        registroViewModel::cambiarTelefono,
+                                    onCorreoChange =
+                                        registroViewModel::cambiarCorreo,
+                                    onRegistrar = {
+                                        if (puedeRegistrar(PantallaPizzeria.CLIENTES)) {
+                                            registroViewModel.registrarCliente()
+                                        }
+                                    }
+                                )
 
                             PantallaPizzeria.PRODUCTOS ->
-                                PantallaProductos(viewModel, habilitado = !procesando)
+                                PantallaProductos(
+                                    estado = producto,
+                                    habilitado = registrosHabilitados,
+                                    onNombreChange =
+                                        consultaViewModel::cambiarNombre,
+                                    onPrecioChange =
+                                        consultaViewModel::cambiarPrecio,
+                                    onRegistrar = {
+                                        if (puedeRegistrar(PantallaPizzeria.PRODUCTOS)) {
+                                            consultaViewModel.registrarProducto()
+                                        }
+                                    }
+                                )
 
                             PantallaPizzeria.PEDIDOS ->
-                                PantallaPedidos(viewModel, habilitado = !procesando)
+                                PantallaPedidos(
+                                    mensaje = mensajePedido,
+                                    habilitado = registrosHabilitados,
+                                    onRegistrar = {
+                                        if (puedeRegistrar(PantallaPizzeria.PEDIDOS)) {
+                                            registroViewModel.registrarPedido()
+                                        }
+                                    }
+                                )
                         }
                     }
                 }
             }
 
-            androidx.compose.animation.AnimatedVisibility(
+            AnimatedVisibility(
                 visible = procesando,
                 enter = fadeIn(tween(150)),
                 exit = fadeOut(tween(150))
@@ -245,16 +348,29 @@ fun NavegacionPizzeria(
                     )
                 }
             }
-
-            mensaje?.let {
-                Text(
-                    text = it,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                    style = MaterialTheme.typography.bodyMedium
-                )
-            }
         }
     }
+}
+
+@Composable
+private fun TransicionPantalla(
+    visibleState: MutableTransitionState<Boolean>,
+    modifier: Modifier = Modifier,
+    content: @Composable AnimatedVisibilityScope.() -> Unit
+) {
+    AnimatedVisibility(
+        visibleState = visibleState,
+        modifier = modifier,
+        enter = fadeIn(
+            animationSpec = tween(
+                durationMillis = 350
+            )
+        ),
+        exit = fadeOut(
+            animationSpec = tween(
+                durationMillis = 250
+            )
+        ),
+        content = content
+    )
 }
