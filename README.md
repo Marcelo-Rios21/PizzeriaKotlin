@@ -2,7 +2,7 @@
 
 Aplicación Android para la gestión básica de clientes, productos y pedidos de una pizzería.
 
-Desarrollada en Kotlin con Jetpack Compose y una arquitectura modular mediante Gradle. La interfaz incorpora navegación interactiva, animaciones y notificaciones de progreso para mejorar la experiencia del usuario.
+Desarrollada en Kotlin con Jetpack Compose y una arquitectura modular MVVM mediante Gradle, aplicando los principios SOLID y KISS. La interfaz incorpora navegación interactiva, animaciones y notificaciones de progreso para mejorar la experiencia del usuario.
 
 ## Tecnologías
 
@@ -16,43 +16,50 @@ Desarrollada en Kotlin con Jetpack Compose y una arquitectura modular mediante G
 - Kotlin Coroutines
 - Gradle
 - Recursos vectoriales de Android
+- StateFlow
+- SavedStateHandle
+- JUnit y AndroidX Core Testing
+- Kotlin Coroutines Test
+- Compose UI Testing y Espresso
 
 ## Arquitectura
 
-El proyecto está organizado en tres módulos independientes:
+El proyecto está organizado en tres módulos Gradle mediante una arquitectura MVVM (Model-View-ViewModel).
+
+| Módulo | Responsabilidad |
+| --- | --- |
+| app | Interfaz, navegación y estados de presentación |
+| datos | Entidades, reglas de negocio y repositorios |
+| utilidades | Funciones generales reutilizables |
 
 ### app
 
 Módulo principal de la aplicación Android.
 
-Contiene:
+Contiene los siguientes paquetes:
 
-- MainActivity
-- NavegacionPizzeria
-- PantallaResumen
-- PantallaClientes
-- PantallaProductos
-- PantallaPedidos
-- ResumenViewModel
-- Interfaz de usuario con Jetpack Compose
+| Paquete | Contenido |
+| --- | --- |
+| view | NavegacionPizzeria, PantallaResumen, PantallaClientes, PantallaProductos, PantallaPedidos y ComponentesComunes |
+| viewmodel | MainViewModel, RegistroViewModel, ConsultaViewModel y ProcesamientoPizzeria |
+| di | PizzeriaViewModelFactory |
+| ui.theme | Configuración visual de la aplicación |
 
-La aplicación utiliza una única Activity y comparte una instancia de ResumenViewModel entre las diferentes pantallas.
+MainActivity actúa como punto de entrada de la aplicación.
 
 ### datos
 
 Módulo responsable de los modelos y la lógica de negocio.
 
-Contiene:
+| Paquete | Contenido |
+| --- | --- |
+| model | Usuario, Cliente, Producto, Pedido, Repartidor, Promocionable y ResumenPizzeria |
+| local | RegistroPizzeria |
+| repository | ResumenRepositorio, RegistroRepositorio, ProductoRepositorio y PizzeriaRepositorioLocal |
 
-- Usuario
-- Cliente
-- Producto
-- Pedido
-- Repartidor
-- Promocionable
-- RegistroPizzeria
+RegistroPizzeria administra las colecciones en memoria. Su acceso se encuentra encapsulado dentro del módulo.
 
-Incluye operaciones de registro, manejo de listas y cálculo de pedidos.
+Los repositorios proporcionan interfaces independientes para las operaciones de resumen, clientes, pedidos y productos.
 
 ### utilidades
 
@@ -64,10 +71,42 @@ Actualmente incluye la validación de precios utilizada por el modelo de product
 
 La aplicación utiliza la siguiente relación:
 
-- app depende de datos.
-- datos depende de utilidades.
+    app -> datos -> utilidades
 
 Los módulos están declarados en settings.gradle.kts y sus dependencias se configuran mediante Gradle.
+
+### Model-View-ViewModel
+
+| Componente | Responsabilidad |
+| --- | --- |
+| Model | Entidades, validaciones, reglas de negocio y almacenamiento |
+| View | Presentación de estados e interacciones mediante Jetpack Compose |
+| MainViewModel | Carga inicial y actualización del resumen |
+| RegistroViewModel | Formulario de clientes y registro de pedidos |
+| ConsultaViewModel | Formulario y registro de productos |
+| ProcesamientoPizzeria | Coordinación del progreso compartido |
+
+PizzeriaViewModelFactory proporciona las dependencias mediante constructores y comparte una instancia del repositorio local entre los tres ViewModels.
+
+Las vistas reciben estados y funciones de interacción, sin acceder directamente al almacenamiento.
+
+El repositorio publica los cambios del resumen mediante StateFlow. MainViewModel los transforma en estados observables mediante LiveData.
+
+    View -> ViewModel -> Repositorio -> Model
+
+    Repositorio -> StateFlow -> ViewModel -> LiveData -> View
+
+### Principios SOLID y KISS
+
+| Principio | Aplicación |
+| --- | --- |
+| SRP | Separación de responsabilidades entre modelo, vistas y ViewModels |
+| OCP | Interfaces que facilitan incorporar otras implementaciones de repositorio |
+| LSP | Sustitución de repositorios por implementaciones compatibles durante las pruebas |
+| ISP | Contratos independientes para resumen, registros y productos |
+| DIP | ViewModels dependientes de interfaces e inyección por constructor |
+
+KISS se aplica mediante componentes pequeños, una única Activity, repositorios sencillos, inyección de dependencias nativa y ausencia de capas o frameworks adicionales innecesarios.
 
 ## Funcionalidades
 
@@ -108,9 +147,9 @@ La pantalla principal muestra:
 - Número total de pedidos realizados
 - Nombre del último cliente registrado
 
-El resumen se actualiza mediante ViewModel y LiveData cuando cambian los registros.
+El resumen se actualiza mediante StateFlow, MainViewModel y LiveData cuando cambian los registros.
 
-También se conserva un cálculo demostrativo de un pedido, independiente de los registros realizados desde la interfaz.
+La pantalla presenta exclusivamente información relacionada con los registros de la aplicación.
 
 ### Navegación y menú interactivo
 
@@ -147,11 +186,11 @@ Los mensajes de progreso incluyen:
 - Cargando datos...
 - Generando pedido...
 
-El estado de progreso se gestiona mediante LiveData y Kotlin Coroutines desde ResumenViewModel.
+El estado de progreso se coordina mediante ProcesamientoPizzeria y se comparte entre los ViewModels utilizando LiveData y Kotlin Coroutines.
 
 La carga inicial del resumen y la generación de pedidos se ejecutan de forma asíncrona mediante Dispatchers.Default.
 
-El indicador mantiene una duración visual mínima de 800 milisegundos para facilitar su percepción durante las operaciones en memoria.
+El procesamiento mantiene una duración mínima de 800 milisegundos. El indicador utiliza animaciones de entrada y salida de 150 milisegundos.
 
 Los botones de registro se deshabilitan temporalmente durante el procesamiento para evitar operaciones simultáneas.
 
@@ -165,7 +204,9 @@ Después de registrar correctamente un cliente o producto, los campos se limpian
 
 Si ocurre un error de validación, los campos conservan su contenido para permitir correcciones.
 
-Los datos pendientes de los formularios también se conservan al navegar entre pantallas mediante rememberSaveable y rememberSaveableStateHolder.
+Los datos pendientes de los formularios se conservan mediante los ViewModels y SavedStateHandle.
+
+Los mensajes de confirmación y error pertenecen a sus respectivas pantallas. La navegación descarta los mensajes anteriores, incluyendo las confirmaciones asíncronas obsoletas.
 
 ## Requisitos
 
@@ -188,9 +229,9 @@ Los datos pendientes de los formularios también se conservan al navegar entre p
 
 El proyecto incluye pruebas unitarias e instrumentales.
 
-Las pruebas unitarias verifican la lógica de pedidos, descuentos, promociones, registros y actualización del resumen.
+Las pruebas unitarias verifican el modelo, los repositorios y los estados de presentación de los ViewModels.
 
-Las pruebas instrumentales existentes verifican el funcionamiento de componentes del modelo en el entorno Android.
+Las pruebas instrumentales verifican la integración entre la interfaz Compose, los ViewModels y el modelo en Android.
 
 Para ejecutar las pruebas unitarias desde la terminal del proyecto:
 
@@ -204,55 +245,131 @@ Para ejecutar las pruebas instrumentales con un dispositivo conectado:
 
     .\gradlew.bat :app:connectedDebugAndroidTest
 
+La gestión de los informes generados corresponde a Gradle. No es necesario eliminar manualmente los resultados anteriores.
+
+### Resultados de pruebas unitarias
+
+| Clase | Aprobadas |
+| --- | ---: |
+| PedidoTest | 4/4 |
+| RegistroPizzeriaTest | 5/5 |
+| ValidacionesModeloTest | 4/4 |
+| PizzeriaRepositorioLocalTest | 8/8 |
+| MainViewModelTest | 3/3 |
+| RegistroViewModelTest | 9/9 |
+| ConsultaViewModelTest | 6/6 |
+| **Total** | **39/39** |
+
+La ejecución finalizó en 9 segundos, sin fallos, errores ni pruebas omitidas.
+
+Las pruebas de ViewModels utilizan repositorios simulados, ejecución síncrona de LiveData y tiempo virtual para verificar los estados y operaciones asíncronas.
+
+### Resultados de pruebas instrumentales
+
+| Dispositivo | Android | API | Aprobadas | Duración |
+| --- | --- | ---: | ---: | ---: |
+| Medium_Phone_API_37.0 | 17 | 37 | 8/8 | 76,84 s |
+| Pixel_Tablet | 16 | 36 | 8/8 | 90,80 s |
+
+Las pruebas incluyen dos comprobaciones existentes y seis pruebas de integración MVVM:
+
+- Inicio y navegación.
+- Validaciones y aislamiento de errores.
+- Registro completo y actualización reactiva.
+- Conservación de formularios y limpieza de mensajes.
+- Conservación de estados al recrear la Activity.
+- Descarte de mensajes asíncronos obsoletos.
+
+No se registraron fallos, errores ni pruebas omitidas en ambos dispositivos.
+
+Una ejecución adicional de regresión en teléfono confirmó nuevamente las ocho pruebas aprobadas en 67,64 segundos.
+
+Las duraciones corresponden al proceso completo de Gradle, incluyendo compilación y ejecución.
+
 ### Validación funcional
 
-La aplicación fue validada manualmente en dos dispositivos virtuales:
+La aplicación fue validada manualmente en ambos dispositivos virtuales.
 
-- Medium Phone con Android API 37.
-- Tablet Android en orientación horizontal.
+| Bloque | Teléfono |
+| --- | ---: |
+| Inicio y navegación | 6/6 |
+| Validaciones y aislamiento de mensajes | 5/5 |
+| Registro de clientes y productos | 5/5 |
+| Pedidos y comunicación reactiva | 5/5 |
+| Estado y ciclo de vida | 3/3 |
+| **Total** | **24/24** |
 
-Las comprobaciones funcionales incluyen:
+En tablet se realizaron ocho comprobaciones adicionales de funcionamiento, distribución visual, navegación, formularios, progreso y cambios de orientación.
 
-| Prueba | Resultado |
-| --- | --- |
-| Inicio de la aplicación | Correcto |
-| Menú desplegable e íconos | Correcto |
-| Navegación entre pantallas | Correcto |
-| Animaciones Fade In y Fade Out | Correcto |
-| Conservación de formularios | Correcto |
-| Registro de clientes y productos | Correcto |
-| Generación de pedidos | Correcto |
-| Indicadores de progreso | Correcto |
-| Mensajes de confirmación y error | Correcto |
-| Actualización del resumen | Correcto |
-| Adaptación a teléfono y tablet | Correcto |
+Las ocho comprobaciones fueron aprobadas.
 
-La compilación, las pruebas unitarias y las pruebas instrumentales en Medium Phone finalizaron satisfactoriamente.
+### Resumen de validación
+
+Resultados del 7 de diciembre de 2026:
+
+| Validación | Aprobadas |
+| --- | ---: |
+| Pruebas unitarias | 39/39 |
+| Pruebas instrumentales en teléfono | 8/8 |
+| Pruebas instrumentales en tablet | 8/8 |
+| Comprobaciones manuales en teléfono | 24/24 |
+| Comprobaciones manuales en tablet | 8/8 |
+| **Total del ciclo principal** | **87/87** |
+
+El proyecto contiene 47 pruebas automatizadas distintas: 39 unitarias y 8 instrumentales.
+
+El total del ciclo principal no incluye la ejecución adicional de regresión.
+
+## Incidencias y mejoras
+
+| ID | Incidencia | Solución aplicada |
+| --- | --- | --- |
+| INC-01 | Ruta con caracteres no ASCII | Renombrar la carpeta utilizando caracteres ASCII |
+| INC-02 | Prueba dependiente de la promoción de diciembre | Utilizar fechas explícitas en las pruebas |
+| INC-03 | Configuración local del SDK ausente | Sincronizar Android Studio y generar local.properties |
+| INC-04 | Validaciones incompletas en entidades | Centralizar las validaciones en Cliente y Producto |
+| INC-05 | Conflicto de receptor en AnimatedVisibility | Encapsular la transición en un composable independiente |
+| INC-06 | Importación incorrecta de assertDoesNotExist | Eliminar la importación innecesaria |
+| INC-07 | Error al eliminar informes instrumentales | Delegar la gestión de informes a Gradle |
+
+Todas las incidencias fueron resueltas y verificadas.
+
+En INC-02 se obtuvo un total de 13566 frente a los 14280 esperados, debido a una promoción dependiente de la fecha. La prueba se corrigió sin modificar la regla de negocio.
+
+En INC-07, la limpieza inicial mediante Robocopy no evitó la reaparición del problema. La solución operativa consistió en eliminar la limpieza manual y delegar la gestión de informes a Gradle. La longitud de las rutas de Windows fue una causa probable, no confirmada definitivamente.
+
+También se corrigieron los mensajes fuera de contexto y se eliminó el código demostrativo que no pertenecía a los registros de la aplicación.
+
+Estas mejoras fueron verificadas mediante pruebas unitarias, instrumentales y comprobaciones manuales.
 
 ## Evidencias
 
-La carpeta evidencias contiene capturas y una grabación del funcionamiento de la aplicación.
+La carpeta evidencias contiene capturas del funcionamiento de la aplicación, su arquitectura y los resultados de las pruebas.
 
 | Evidencia | Descripción |
 | --- | --- |
-| [Estructura modular](evidencias/Estructura_modular.png) | Organización de los módulos Gradle. |
-| [Resumen inicial](evidencias/Resumen_inicial.png) | Pantalla principal sin registros. |
-| [Menú interactivo](evidencias/Menu_interactivo.png) | Menú desplegable con opciones e íconos. |
-| [Indicador de progreso](evidencias/Progreso_pedido.png) | Notificación durante la generación de pedidos. |
-| [Resumen dinámico](evidencias/Resumen_dinamico.png) | Actualización de los registros. |
-| [Validación en tablet](evidencias/Validacion_tablet.png) | Funcionamiento en una pantalla de mayor tamaño. |
-| [Video de animaciones](evidencias/Animaciones.mp4) | Transiciones Fade In y Fade Out durante la navegación. |
+| [Arquitectura modular](evidencias/arquitectura_modular.png) | Organización de los módulos Gradle |
+| [Arquitectura MVVM](evidencias/arquitectura_MVVM.png) | Separación de los componentes |
+| [Pruebas unitarias](evidencias/pruebas_unitarias.png) | Resultados de las 39 pruebas |
+| [Pruebas en teléfono](evidencias/pruebas_telefono.png) | Validación instrumental en Android 17 |
+| [Pruebas en tablet](evidencias/pruebas_tablet.png) | Validación instrumental en Android 16 |
+| [Resumen inicial](evidencias/Resumen_inicial.png) | Pantalla principal sin registros |
+| [Carga inicial](evidencias/carga_inicial.png) | Procesamiento inicial |
+| [Menú interactivo](evidencias/Menu_interactivo.png) | Opciones de navegación e iconos |
+| [Registro de cliente](evidencias/registro_cliente.png) | Confirmación y limpieza del formulario |
 
-La grabación permite observar las transiciones en tiempo real, sin modificar las duraciones configuradas en el código.
+Las evidencias anteriores se conservan en el repositorio como referencia histórica.
 
 ## Almacenamiento
 
-Los registros se mantienen en memoria durante la ejecución de la aplicación.
+Los registros se mantienen en memoria durante la ejecución de la aplicación y se conservan durante los cambios de configuración mediante los ViewModels y el repositorio compartido.
 
 No se utiliza una base de datos ni se implementa persistencia entre reinicios del proceso.
 
 ## Alcance
 
-La aplicación proporciona una interfaz básica para demostrar la integración entre los módulos, la lógica Kotlin y Jetpack Compose, incorporando navegación, animaciones y notificaciones de progreso.
+La aplicación proporciona una interfaz básica para gestionar clientes, productos y pedidos mediante una arquitectura modular MVVM.
 
 No implementa un sistema CRUD completo ni funcionalidades avanzadas de administración.
+
+La generación de pedidos utiliza automáticamente el último cliente y producto registrados. La selección independiente de clientes y productos todavía no está implementada.
