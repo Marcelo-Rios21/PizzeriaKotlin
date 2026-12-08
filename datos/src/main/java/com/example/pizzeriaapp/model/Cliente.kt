@@ -1,4 +1,4 @@
-package com.example.pizzeriaapp
+package com.example.pizzeriaapp.model
 
 class Cliente(
     nombre: String,
@@ -6,6 +6,15 @@ class Cliente(
     telefono: String,
     val correo: String
 ) : Usuario(nombre, telefono) {
+
+    init {
+        require(
+            listOf(nombre, direccion, telefono, correo)
+                .none { it.isBlank() }
+        ) {
+            "Completa todos los datos del cliente."
+        }
+    }
 
     val telefono: String
         get() = contacto

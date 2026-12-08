@@ -1,4 +1,4 @@
-package com.example.pizzeriaapp
+package com.example.pizzeriaapp.model
 
 import com.example.pizzeriaapp.utilidades.validarPrecioNoNegativo
 
@@ -10,6 +10,10 @@ class Producto(
     val categoria: String = "pizza"
 ) {
     init {
+        require(nombre.isNotBlank()) {
+            "Ingresa el nombre del producto."
+        }
+
         validarPrecioNoNegativo(precio)
     }
 

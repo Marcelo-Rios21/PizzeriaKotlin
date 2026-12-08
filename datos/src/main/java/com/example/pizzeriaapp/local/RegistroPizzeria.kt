@@ -1,12 +1,12 @@
-package com.example.pizzeriaapp
+package com.example.pizzeriaapp.local
 
-data class ResumenPizzeria(
-    val totalClientes: Int,
-    val totalPedidos: Int,
-    val ultimoCliente: String?
-)
+import com.example.pizzeriaapp.model.Cliente
+import com.example.pizzeriaapp.model.Pedido
+import com.example.pizzeriaapp.model.Producto
+import com.example.pizzeriaapp.model.ResumenPizzeria
+import java.time.LocalDate
 
-class RegistroPizzeria {
+internal class RegistroPizzeria {
 
     private val clientes = mutableListOf<Cliente>()
     private val productos = mutableListOf<Producto>()
@@ -20,7 +20,7 @@ class RegistroPizzeria {
         productos.add(producto)
     }
 
-    fun registrarPedido(): Pedido {
+    fun registrarPedido(fecha: LocalDate = LocalDate.now()): Pedido {
         val cliente = clientes.lastOrNull()
             ?: throw IllegalStateException("Primero registra un cliente.")
 
@@ -30,7 +30,8 @@ class RegistroPizzeria {
         val pedido = Pedido(
             id = pedidos.size + 1,
             cliente = cliente,
-            productos = listOf(producto)
+            productos = listOf(producto),
+            fecha = fecha
         )
 
         pedidos.add(pedido)

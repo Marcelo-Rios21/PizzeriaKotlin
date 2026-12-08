@@ -1,4 +1,4 @@
-package com.example.pizzeriaapp
+package com.example.pizzeriaapp.view
 
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Button
@@ -9,8 +9,9 @@ import androidx.compose.ui.Modifier
 
 @Composable
 fun PantallaPedidos(
-    viewModel: ResumenViewModel,
-    habilitado: Boolean
+    mensaje: String?,
+    habilitado: Boolean,
+    onRegistrar: () -> Unit
 ) {
     ContenidoPantalla {
         Text(
@@ -19,15 +20,17 @@ fun PantallaPedidos(
         )
 
         Text(
-            "Se utilizarán el último cliente y producto registrados."
+            text = "Se utilizarán el último cliente y producto registrados."
         )
 
         Button(
             enabled = habilitado,
-            onClick = { viewModel.registrarPedido() },
+            onClick = onRegistrar,
             modifier = Modifier.fillMaxWidth()
         ) {
             Text("Registrar pedido")
         }
+
+        MensajePantalla(mensaje)
     }
 }
