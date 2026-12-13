@@ -2,6 +2,7 @@ package com.example.pizzeriaapp
 
 import com.example.pizzeriaapp.model.Cliente
 import com.example.pizzeriaapp.model.Pedido
+import com.example.pizzeriaapp.model.EstadoPedido
 import com.example.pizzeriaapp.model.Producto
 import com.example.pizzeriaapp.model.Repartidor
 
@@ -47,8 +48,26 @@ class ModeloAndroidTest {
             "56922222222"
         )
 
-        repartidor.entregarPedido(pedido)
+        val preparado = pedido.cambiarEstado(
+            EstadoPedido.EN_PREPARACION
+        )
 
-        assertEquals("En camino", pedido.estado)
+        val enCamino = repartidor.entregarPedido(preparado)
+
+        assertEquals(
+            EstadoPedido.PENDIENTE,
+            pedido.estado
+        )
+
+        assertEquals(
+            EstadoPedido.EN_CAMINO,
+            enCamino.estado
+        )
+
+        assertEquals(
+            48837.6,
+            enCamino.calcularTotal(),
+            0.001
+        )
     }
 }

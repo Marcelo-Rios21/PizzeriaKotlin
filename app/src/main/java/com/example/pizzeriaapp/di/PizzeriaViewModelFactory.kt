@@ -37,6 +37,8 @@ class PizzeriaViewModelFactory : ViewModelProvider.Factory {
             RegistroViewModel::class.java ->
                 RegistroViewModel(
                     repositorio,
+                    repositorio,
+                    repositorio,
                     procesamiento,
                     extras.createSavedStateHandle()
                 )

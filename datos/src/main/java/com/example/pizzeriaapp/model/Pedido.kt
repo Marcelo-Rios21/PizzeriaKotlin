@@ -1,21 +1,23 @@
 package com.example.pizzeriaapp.model
 
 import java.time.LocalDate
+import java.util.Collections
 
 @Promocionable
 class Pedido(
     val id: Int,
     val cliente: Cliente,
-    val productos: List<Producto>,
+    productos: List<Producto>,
     val notas: String? = null,
-    val fecha: LocalDate = LocalDate.now()
+    val fecha: LocalDate = LocalDate.now(),
+    val estado: EstadoPedido = EstadoPedido.PENDIENTE
 ) {
-    var estado: String = "Pendiente"
-        private set
+    val productos: List<Producto> =
+        Collections.unmodifiableList(productos.toList())
 
-    val subtotal: Double = productos.sumOf { it.precio }
+    val subtotal: Double = this.productos.sumOf { it.precio }
 
-    val descuento: Double = if (productos.size > 3) {
+    val descuento: Double = if (this.productos.size > 3) {
         subtotal * 0.10
     } else {
         0.0
@@ -27,7 +29,7 @@ class Pedido(
 
     val promocionActiva: Boolean =
         fecha in periodoPromocional &&
-        productos.any {
+        this.productos.any {
             it.javaClass.isAnnotationPresent(Promocionable::class.java)
         }
 
@@ -51,11 +53,29 @@ class Pedido(
 
     operator fun component3(): Double = calcularTotal()
 
-    fun cambiarEstado(nuevoEstado: String) {
-        estado = nuevoEstado
+    fun cambiarEstado(nuevoEstado: EstadoPedido): Pedido {
+        check(estado.permiteTransicion(nuevoEstado)) {
+            "Transicion no permitida: ${estado.etiqueta} -> ${nuevoEstado.etiqueta}."
+        }
+
+        return Pedido(
+            id = id,
+            cliente = cliente,
+            productos = productos,
+            notas = notas,
+            fecha = fecha,
+            estado = nuevoEstado
+        )
     }
 
     operator fun plus(otro: Pedido): Pedido {
+        require(
+            estado == EstadoPedido.PENDIENTE &&
+                otro.estado == EstadoPedido.PENDIENTE
+        ) {
+            "Solo se pueden combinar pedidos pendientes."
+        }
+
         require(cliente == otro.cliente) {
             "Solo se pueden combinar pedidos del mismo cliente."
         }

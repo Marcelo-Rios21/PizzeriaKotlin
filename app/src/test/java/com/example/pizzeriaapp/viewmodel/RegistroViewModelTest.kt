@@ -1,6 +1,8 @@
 package com.example.pizzeriaapp.viewmodel
 
 import androidx.lifecycle.SavedStateHandle
+import com.example.pizzeriaapp.model.Cliente
+import com.example.pizzeriaapp.model.Producto
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -23,11 +25,44 @@ class RegistroViewModelTest : EntornoViewModelTest() {
     ): RegistroViewModel = controlar(
         RegistroViewModel(
             repositorio,
+            repositorio,
+            repositorio,
             procesamiento,
             estadoGuardado,
             dispatcher
         )
     )
+
+    private fun prepararCatalogos(
+        repositorio: RepositorioPruebas
+    ) {
+        if (repositorio.clientes.isEmpty()) {
+            repositorio.registrarCliente(
+                Cliente(
+                    "Ana",
+                    "Direccion de prueba",
+                    "123456",
+                    "ana@ejemplo.cl"
+                )
+            )
+        }
+
+        if (repositorio.productos.isEmpty()) {
+            repositorio.registrarProducto(
+                Producto("Pepperoni", 12000.0, emptyMap())
+            )
+        }
+    }
+
+    private fun seleccionarPedido(
+        viewModel: RegistroViewModel,
+        repositorio: RepositorioPruebas
+    ) {
+        prepararCatalogos(repositorio)
+
+        viewModel.seleccionarCliente(1)
+        viewModel.agregarProducto(1)
+    }
 
     private fun completarCliente(
         viewModel: RegistroViewModel
@@ -36,6 +71,114 @@ class RegistroViewModelTest : EntornoViewModelTest() {
         viewModel.cambiarDireccion(" Avenida Central 123 ")
         viewModel.cambiarTelefono(" 56912345678 ")
         viewModel.cambiarCorreo(" ana@ejemplo.cl ")
+    }
+
+    @Test
+    fun registraPedidoConSeleccionExplicitaYNotas() =
+        runTest {
+            val repositorio = RepositorioPruebas()
+
+            prepararCatalogos(repositorio)
+
+            repositorio.registrarCliente(
+                Cliente(
+                    "Luis",
+                    "Otra direccion",
+                    "987654",
+                    "luis@ejemplo.cl"
+                )
+            )
+
+            repositorio.registrarProducto(
+                Producto("Margarita", 10000.0, emptyMap())
+            )
+
+            val viewModel = crearViewModel(repositorio)
+
+            viewModel.seleccionarCliente(1)
+            viewModel.agregarProducto(1)
+            viewModel.agregarProducto(2)
+            viewModel.agregarProducto(2)
+            viewModel.cambiarNotas("Sin cebolla")
+
+            viewModel.registrarPedido()
+
+            runCurrent()
+            advanceTimeBy(800)
+            runCurrent()
+
+            val pedido = repositorio.pedidos.single()
+
+            assertEquals(1, pedido.cliente.id)
+            assertEquals(
+                listOf(1, 2, 2),
+                pedido.productos.map { it.id }
+            )
+            assertEquals("Sin cebolla", pedido.notas)
+
+            assertEquals(
+                EstadoSeleccionPedido(),
+                viewModel.seleccionPedido.value
+            )
+        }
+
+    @Test
+    fun rechazaPedidoSinSeleccionExplicita() {
+        val repositorio = RepositorioPruebas()
+        prepararCatalogos(repositorio)
+
+        val viewModel = crearViewModel(repositorio)
+
+        viewModel.registrarPedido()
+
+        assertEquals(
+            "Selecciona un cliente.",
+            viewModel.mensajePedido.value
+        )
+
+        viewModel.seleccionarCliente(1)
+        viewModel.registrarPedido()
+
+        assertEquals(
+            "Selecciona al menos un producto.",
+            viewModel.mensajePedido.value
+        )
+
+        assertEquals(0, repositorio.solicitudesPedido)
+        assertTrue(repositorio.pedidos.isEmpty())
+    }
+
+    @Test
+    fun recuperaSeleccionPedidoDesdeEstadoGuardado() {
+        val repositorio = RepositorioPruebas()
+        prepararCatalogos(repositorio)
+
+        val guardado = SavedStateHandle()
+
+        val primero = crearViewModel(
+            repositorio,
+            estadoGuardado = guardado
+        )
+
+        primero.seleccionarCliente(1)
+        primero.agregarProducto(1)
+        primero.agregarProducto(1)
+        primero.quitarProducto(1)
+        primero.cambiarNotas("Sin cebolla")
+
+        val segundo = crearViewModel(
+            repositorio,
+            estadoGuardado = guardado
+        )
+
+        assertEquals(
+            EstadoSeleccionPedido(
+                clienteId = 1,
+                productoIds = listOf(1),
+                notas = "Sin cebolla"
+            ),
+            segundo.seleccionPedido.value
+        )
     }
 
     @Test
@@ -152,6 +295,7 @@ class RegistroViewModelTest : EntornoViewModelTest() {
                 procesamiento
             )
 
+            seleccionarPedido(viewModel, repositorio)
             viewModel.registrarPedido()
             viewModel.registrarPedido()
 
@@ -196,6 +340,7 @@ class RegistroViewModelTest : EntornoViewModelTest() {
                 procesamiento
             )
 
+            seleccionarPedido(viewModel, repositorio)
             viewModel.registrarPedido()
 
             runCurrent()
@@ -222,6 +367,7 @@ class RegistroViewModelTest : EntornoViewModelTest() {
                 procesamiento
             )
 
+            seleccionarPedido(viewModel, repositorio)
             viewModel.registrarPedido()
 
             runCurrent()
@@ -239,6 +385,7 @@ class RegistroViewModelTest : EntornoViewModelTest() {
 
             // Una nueva solicitud debe publicar su mensaje.
 
+            seleccionarPedido(viewModel, repositorio)
             viewModel.registrarPedido()
 
             runCurrent()
@@ -294,6 +441,7 @@ class RegistroViewModelTest : EntornoViewModelTest() {
                 procesamiento
             )
 
+            seleccionarPedido(viewModel, repositorio)
             viewModel.registrarPedido()
 
             runCurrent()

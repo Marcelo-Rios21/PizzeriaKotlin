@@ -7,6 +7,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.pizzeriaapp.model.Cliente
 import com.example.pizzeriaapp.repository.RegistroRepositorio
+import com.example.pizzeriaapp.repository.ProductoRepositorio
+import com.example.pizzeriaapp.repository.PedidoRepositorio
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -21,8 +23,16 @@ data class EstadoCliente(
     val mensaje: String? = null
 )
 
+data class EstadoSeleccionPedido(
+    val clienteId: Int? = null,
+    val productoIds: List<Int> = emptyList(),
+    val notas: String = ""
+)
+
 class RegistroViewModel(
     private val repositorio: RegistroRepositorio,
+    private val productoRepositorio: ProductoRepositorio,
+    private val pedidoRepositorio: PedidoRepositorio,
     private val procesamiento: ProcesamientoPizzeria,
     private val estadoGuardado: SavedStateHandle,
     private val dispatcher: CoroutineDispatcher = Dispatchers.Default
@@ -38,6 +48,80 @@ class RegistroViewModel(
     )
 
     val cliente: LiveData<EstadoCliente> = _cliente
+
+    val clientesRegistrados = repositorio.clientesRegistrados
+
+    val productosRegistrados =
+        productoRepositorio.productosRegistrados
+
+    private val _seleccionPedido = MutableLiveData(
+        EstadoSeleccionPedido(
+            clienteId = estadoGuardado["pedidoClienteId"],
+            productoIds = estadoGuardado
+                .get<IntArray>("pedidoProductoIds")
+                ?.toList()
+                .orEmpty(),
+            notas = estadoGuardado["pedidoNotas"] ?: ""
+        )
+    )
+
+    val seleccionPedido: LiveData<EstadoSeleccionPedido> =
+        _seleccionPedido
+
+    private fun estadoPedido(): EstadoSeleccionPedido =
+        requireNotNull(_seleccionPedido.value)
+
+    private fun actualizarSeleccion(
+        estado: EstadoSeleccionPedido
+    ) {
+        estadoGuardado["pedidoClienteId"] = estado.clienteId
+        estadoGuardado["pedidoProductoIds"] =
+            estado.productoIds.toIntArray()
+        estadoGuardado["pedidoNotas"] = estado.notas
+
+        _seleccionPedido.value = estado
+    }
+
+    fun seleccionarCliente(id: Int) {
+        if (procesamiento.ocupado) return
+
+        actualizarSeleccion(
+            estadoPedido().copy(clienteId = id)
+        )
+    }
+
+    fun agregarProducto(id: Int) {
+        if (procesamiento.ocupado) return
+
+        val estado = estadoPedido()
+
+        actualizarSeleccion(
+            estado.copy(
+                productoIds = estado.productoIds + id
+            )
+        )
+    }
+
+    fun quitarProducto(id: Int) {
+        if (procesamiento.ocupado) return
+
+        val estado = estadoPedido()
+        val productos = estado.productoIds.toMutableList()
+
+        if (productos.remove(id)) {
+            actualizarSeleccion(
+                estado.copy(productoIds = productos.toList())
+            )
+        }
+    }
+
+    fun cambiarNotas(valor: String) {
+        if (procesamiento.ocupado) return
+
+        actualizarSeleccion(
+            estadoPedido().copy(notas = valor)
+        )
+    }
 
     private val _mensajePedido = MutableLiveData<String?>(null)
 
@@ -120,6 +204,31 @@ class RegistroViewModel(
     }
 
     fun registrarPedido() {
+        if (procesamiento.ocupado) return
+
+        val seleccion = estadoPedido()
+        val clienteId = seleccion.clienteId
+
+        if (clientesRegistrados.value.isEmpty()) {
+            _mensajePedido.value = "Primero registra un cliente."
+            return
+        }
+
+        if (productosRegistrados.value.isEmpty()) {
+            _mensajePedido.value = "Primero registra un producto."
+            return
+        }
+
+        if (clienteId == null) {
+            _mensajePedido.value = "Selecciona un cliente."
+            return
+        }
+
+        if (seleccion.productoIds.isEmpty()) {
+            _mensajePedido.value = "Selecciona al menos un producto."
+            return
+        }
+
         if (!procesamiento.iniciar("Generando pedido...")) {
             return
         }
@@ -133,9 +242,15 @@ class RegistroViewModel(
             try {
                 procesamiento.conDuracionMinima {
                     withContext(dispatcher) {
-                        repositorio.registrarPedido()
+                        pedidoRepositorio.registrarPedido(
+                            clienteId = clienteId,
+                            productoIds = seleccion.productoIds,
+                            notas = seleccion.notas
+                        )
                     }
                 }
+
+                actualizarSeleccion(EstadoSeleccionPedido())
 
                 publicarMensajePedido(
                     version,
@@ -143,6 +258,11 @@ class RegistroViewModel(
                 )
             } catch (error: CancellationException) {
                 throw error
+            } catch (error: IllegalArgumentException) {
+                publicarMensajePedido(
+                    version,
+                    error.message ?: "Seleccion de pedido invalida."
+                )
             } catch (error: IllegalStateException) {
                 publicarMensajePedido(
                     version,

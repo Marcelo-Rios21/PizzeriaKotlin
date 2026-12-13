@@ -28,6 +28,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.livedata.observeAsState
@@ -99,6 +100,17 @@ fun NavegacionPizzeria(
 
     val mensajePedido by
         registroViewModel.mensajePedido.observeAsState()
+
+    val seleccionPedido by
+        registroViewModel.seleccionPedido.observeAsState(
+            com.example.pizzeriaapp.viewmodel.EstadoSeleccionPedido()
+        )
+
+    val clientesRegistrados by
+        registroViewModel.clientesRegistrados.collectAsState()
+
+    val productosRegistrados by
+        registroViewModel.productosRegistrados.collectAsState()
 
     val producto by consultaViewModel.producto.observeAsState(
         EstadoProducto()
@@ -312,8 +324,19 @@ fun NavegacionPizzeria(
 
                             PantallaPizzeria.PEDIDOS ->
                                 PantallaPedidos(
+                                    clientes = clientesRegistrados,
+                                    productos = productosRegistrados,
+                                    seleccion = seleccionPedido,
                                     mensaje = mensajePedido,
                                     habilitado = registrosHabilitados,
+                                    onSeleccionarCliente =
+                                        registroViewModel::seleccionarCliente,
+                                    onAgregarProducto =
+                                        registroViewModel::agregarProducto,
+                                    onQuitarProducto =
+                                        registroViewModel::quitarProducto,
+                                    onNotasChange =
+                                        registroViewModel::cambiarNotas,
                                     onRegistrar = {
                                         if (puedeRegistrar(PantallaPizzeria.PEDIDOS)) {
                                             registroViewModel.registrarPedido()

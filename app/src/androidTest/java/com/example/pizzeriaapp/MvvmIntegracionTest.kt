@@ -13,6 +13,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
@@ -147,9 +148,20 @@ class MvvmIntegracionTest {
         esperarTexto("Producto registrado.")
     }
 
+    private fun seleccionarPedidoValido() {
+        compose.onNodeWithTag("cliente-1")
+            .performScrollTo()
+            .performClick()
+
+        compose.onNodeWithTag("agregar-producto-1")
+            .performScrollTo()
+            .performClick()
+    }
+
     private fun registrarPedidoValido() {
         navegar("Pedidos")
 
+        seleccionarPedidoValido()
         presionarBoton("Registrar pedido")
 
         esperarTexto("Pedido registrado.")
@@ -540,6 +552,8 @@ class MvvmIntegracionTest {
                 MainViewModel::class.java
             ]
 
+            registro.seleccionarCliente(1)
+            registro.agregarProducto(1)
             registro.registrarPedido()
 
             assertEquals(
@@ -576,6 +590,7 @@ class MvvmIntegracionTest {
         // Una operacion posterior debe poder
         // mostrar normalmente su confirmacion.
 
+        seleccionarPedidoValido()
         presionarBoton("Registrar pedido")
 
         esperarTexto("Pedido registrado.")

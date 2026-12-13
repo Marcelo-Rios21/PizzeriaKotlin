@@ -5,9 +5,11 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.pizzeriaapp.model.Cliente
 import com.example.pizzeriaapp.model.Pedido
+import com.example.pizzeriaapp.model.EstadoPedido
 import com.example.pizzeriaapp.model.Producto
 import com.example.pizzeriaapp.model.ResumenPizzeria
 import com.example.pizzeriaapp.repository.ProductoRepositorio
+import com.example.pizzeriaapp.repository.PedidoRepositorio
 import com.example.pizzeriaapp.repository.RegistroRepositorio
 import com.example.pizzeriaapp.repository.ResumenRepositorio
 import java.time.LocalDate
@@ -63,7 +65,8 @@ abstract class EntornoViewModelTest {
 internal class RepositorioPruebas :
     ResumenRepositorio,
     RegistroRepositorio,
-    ProductoRepositorio {
+    ProductoRepositorio,
+    PedidoRepositorio {
 
     private val estadoResumen = MutableStateFlow(
         ResumenPizzeria(0, 0, null)
@@ -76,8 +79,22 @@ internal class RepositorioPruebas :
 
     val productos = mutableListOf<Producto>()
 
+    private val estadoClientes =
+        MutableStateFlow<List<Cliente>>(emptyList())
+
+    override val clientesRegistrados: StateFlow<List<Cliente>> =
+        estadoClientes
+
+    private val estadoProductos =
+        MutableStateFlow<List<Producto>>(emptyList())
+
+    override val productosRegistrados: StateFlow<List<Producto>> =
+        estadoProductos
+
     var solicitudesPedido = 0
         private set
+
+    val pedidos = mutableListOf<Pedido>()
 
     var errorPedido: Exception? = null
 
@@ -86,34 +103,73 @@ internal class RepositorioPruebas :
     }
 
     override fun registrarCliente(cliente: Cliente) {
-        clientes.add(cliente)
+        clientes.add(
+            Cliente(
+                nombre = cliente.nombre,
+                direccion = cliente.direccion,
+                telefono = cliente.telefono,
+                correo = cliente.correo,
+                id = clientes.size + 1
+            )
+        )
+        estadoClientes.value = clientes.toList()
     }
 
     override fun registrarProducto(producto: Producto) {
-        productos.add(producto)
+        productos.add(
+            Producto(
+                nombre = producto.nombre,
+                precio = producto.precio,
+                ingredientes = producto.ingredientes.toMap(),
+                categoria = producto.categoria,
+                id = productos.size + 1
+            )
+        )
+        estadoProductos.value = productos.toList()
     }
 
-    override fun registrarPedido(fecha: LocalDate): Pedido {
+    override fun actualizarEstadoPedido(
+        pedidoId: Int,
+        nuevoEstado: EstadoPedido
+    ): Pedido {
+        val indice = pedidos.indexOfFirst {
+            it.id == pedidoId
+        }
+
+        require(indice >= 0) {
+            "El pedido seleccionado no existe: $pedidoId."
+        }
+
+        val actualizado =
+            pedidos[indice].cambiarEstado(nuevoEstado)
+
+        pedidos[indice] = actualizado
+
+        return actualizado
+    }
+
+    override fun registrarPedido(
+        clienteId: Int,
+        productoIds: List<Int>,
+        notas: String?,
+        fecha: LocalDate
+    ): Pedido {
         solicitudesPedido++
 
         errorPedido?.let { throw it }
 
-        return Pedido(
+        val pedido = Pedido(
             id = solicitudesPedido,
-            cliente = Cliente(
-                "Cliente de prueba",
-                "Direccion de prueba",
-                "123456789",
-                "prueba@ejemplo.cl"
-            ),
-            productos = listOf(
-                Producto(
-                    nombre = "Pizza de prueba",
-                    precio = 12000.0,
-                    ingredientes = emptyMap()
-                )
-            ),
-            fecha = LocalDate.of(2026, 11, 14)
+            cliente = clientes.first { it.id == clienteId },
+            productos = productoIds.map { id ->
+                productos.first { it.id == id }
+            },
+            notas = notas,
+            fecha = fecha
         )
+
+        pedidos.add(pedido)
+        return pedido
     }
+
 }

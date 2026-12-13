@@ -89,7 +89,12 @@ class ValidacionesModeloTest {
         )
 
         val fecha = LocalDate.of(2026, 12, 7)
-        val pedido = registro.registrarPedido(fecha)
+        val pedido = registro.registrarPedido(
+            clienteId = 1,
+            productoIds = listOf(1),
+            notas = null,
+            fecha = fecha
+        )
 
         assertEquals(fecha, pedido.fecha)
         assertTrue(pedido.promocionActiva)
