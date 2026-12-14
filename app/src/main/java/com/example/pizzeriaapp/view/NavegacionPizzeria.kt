@@ -49,6 +49,7 @@ import com.example.pizzeriaapp.viewmodel.EstadoCliente
 import com.example.pizzeriaapp.viewmodel.EstadoProducto
 import com.example.pizzeriaapp.viewmodel.MainViewModel
 import com.example.pizzeriaapp.viewmodel.RegistroViewModel
+import com.example.pizzeriaapp.viewmodel.PedidosViewModel
 import kotlinx.coroutines.flow.first
 
 private enum class PantallaPizzeria(
@@ -66,7 +67,8 @@ private enum class PantallaPizzeria(
 fun NavegacionPizzeria(
     mainViewModel: MainViewModel,
     registroViewModel: RegistroViewModel,
-    consultaViewModel: ConsultaViewModel
+    consultaViewModel: ConsultaViewModel,
+    pedidosViewModel: PedidosViewModel
 ) {
     var destino by rememberSaveable {
         mutableStateOf(PantallaPizzeria.INICIO.name)
@@ -99,18 +101,18 @@ fun NavegacionPizzeria(
     )
 
     val mensajePedido by
-        registroViewModel.mensajePedido.observeAsState()
+        pedidosViewModel.mensajePedido.observeAsState()
 
     val seleccionPedido by
-        registroViewModel.seleccionPedido.observeAsState(
+        pedidosViewModel.seleccionPedido.observeAsState(
             com.example.pizzeriaapp.viewmodel.EstadoSeleccionPedido()
         )
 
     val clientesRegistrados by
-        registroViewModel.clientesRegistrados.collectAsState()
+        pedidosViewModel.clientesRegistrados.collectAsState()
 
     val productosRegistrados by
-        registroViewModel.productosRegistrados.collectAsState()
+        pedidosViewModel.productosRegistrados.collectAsState()
 
     val producto by consultaViewModel.producto.observeAsState(
         EstadoProducto()
@@ -141,7 +143,7 @@ fun NavegacionPizzeria(
                 consultaViewModel.limpiarMensaje()
 
             PantallaPizzeria.PEDIDOS ->
-                registroViewModel.limpiarMensajePedido()
+                pedidosViewModel.limpiarMensajePedido()
         }
     }
 
@@ -330,16 +332,16 @@ fun NavegacionPizzeria(
                                     mensaje = mensajePedido,
                                     habilitado = registrosHabilitados,
                                     onSeleccionarCliente =
-                                        registroViewModel::seleccionarCliente,
+                                        pedidosViewModel::seleccionarCliente,
                                     onAgregarProducto =
-                                        registroViewModel::agregarProducto,
+                                        pedidosViewModel::agregarProducto,
                                     onQuitarProducto =
-                                        registroViewModel::quitarProducto,
+                                        pedidosViewModel::quitarProducto,
                                     onNotasChange =
-                                        registroViewModel::cambiarNotas,
+                                        pedidosViewModel::cambiarNotas,
                                     onRegistrar = {
                                         if (puedeRegistrar(PantallaPizzeria.PEDIDOS)) {
-                                            registroViewModel.registrarPedido()
+                                            pedidosViewModel.registrarPedido()
                                         }
                                     }
                                 )

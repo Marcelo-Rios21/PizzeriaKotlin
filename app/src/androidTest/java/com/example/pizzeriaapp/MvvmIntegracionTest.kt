@@ -21,8 +21,12 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.platform.app.InstrumentationRegistry
+import com.example.pizzeriaapp.model.Cliente
+import org.junit.rules.ExternalResource
 import com.example.pizzeriaapp.viewmodel.MainViewModel
-import com.example.pizzeriaapp.viewmodel.RegistroViewModel
+import com.example.pizzeriaapp.viewmodel.PedidosViewModel
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -31,7 +35,22 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class MvvmIntegracionTest {
 
-    @get:Rule
+    @get:Rule(order = 0)
+    val aislamiento = object : ExternalResource() {
+
+        override fun before() {
+            val aplicacion =
+                ApplicationProvider.getApplicationContext<
+                    PizzeriaApplicationPruebas>()
+
+            InstrumentationRegistry.getInstrumentation()
+                .runOnMainSync {
+                    aplicacion.reiniciarRepositorio()
+                }
+        }
+    }
+
+    @get:Rule(order = 1)
     val compose = createAndroidComposeRule<MainActivity>()
 
     // ======================================
@@ -186,6 +205,68 @@ class MvvmIntegracionTest {
         compose.onNodeWithText(
             "Último cliente registrado: $ultimoCliente"
         ).assertIsDisplayed()
+    }
+
+    // ======================================
+    // INT-07: REPOSITORIO DE APPLICATION
+    // ======================================
+
+    @Test
+    fun comparteRepositorioDeAplicacionConLaInterfaz() {
+        esperarCargaInicial()
+
+        verificarResumen(
+            clientes = 0,
+            pedidos = 0,
+            ultimoCliente = "Sin registros"
+        )
+
+        registrarClienteValido()
+
+        val aplicacion =
+            ApplicationProvider.getApplicationContext<
+                PizzeriaApplicationPruebas>()
+
+        compose.runOnIdle {
+            val repositorio = aplicacion.repositorio
+
+            assertEquals(
+                1,
+                repositorio.resumen.value.totalClientes
+            )
+
+            assertEquals(
+                "Ana Perez",
+                repositorio.resumen.value.ultimoCliente
+            )
+
+            repositorio.registrarCliente(
+                Cliente(
+                    nombre = "Luis Soto",
+                    direccion = "Calle de prueba",
+                    telefono = "56912345678",
+                    correo = "luis@ejemplo.cl"
+                )
+            )
+        }
+
+        navegar("Inicio")
+
+        verificarResumen(
+            clientes = 2,
+            pedidos = 0,
+            ultimoCliente = "Luis Soto"
+        )
+
+        compose.activityRule.scenario.recreate()
+
+        esperarTexto("Resumen de registros")
+
+        verificarResumen(
+            clientes = 2,
+            pedidos = 0,
+            ultimoCliente = "Luis Soto"
+        )
     }
 
     // ======================================
@@ -544,17 +625,17 @@ class MvvmIntegracionTest {
                 actividad
             )
 
-            val registro = proveedor[
-                RegistroViewModel::class.java
+            val pedidos = proveedor[
+                PedidosViewModel::class.java
             ]
 
             val inicio = proveedor[
                 MainViewModel::class.java
             ]
 
-            registro.seleccionarCliente(1)
-            registro.agregarProducto(1)
-            registro.registrarPedido()
+            pedidos.seleccionarCliente(1)
+            pedidos.agregarProducto(1)
+            pedidos.registrarPedido()
 
             assertEquals(
                 "Generando pedido...",

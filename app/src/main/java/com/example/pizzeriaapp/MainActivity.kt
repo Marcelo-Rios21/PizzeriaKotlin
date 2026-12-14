@@ -11,6 +11,7 @@ import com.example.pizzeriaapp.view.NavegacionPizzeria
 import com.example.pizzeriaapp.viewmodel.ConsultaViewModel
 import com.example.pizzeriaapp.viewmodel.MainViewModel
 import com.example.pizzeriaapp.viewmodel.RegistroViewModel
+import com.example.pizzeriaapp.viewmodel.PedidosViewModel
 
 class MainActivity : ComponentActivity() {
 
@@ -18,7 +19,11 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
-        val factory = PizzeriaViewModelFactory()
+        val repositorio =
+            (application as PizzeriaApplication).repositorio
+
+        val factory =
+            PizzeriaViewModelFactory(repositorio)
         val proveedor = ViewModelProvider(this, factory)
 
         val mainViewModel =
@@ -30,12 +35,16 @@ class MainActivity : ComponentActivity() {
         val consultaViewModel =
             proveedor[ConsultaViewModel::class.java]
 
+        val pedidosViewModel =
+            proveedor[PedidosViewModel::class.java]
+
         setContent {
             PizzeriaAppTheme {
                 NavegacionPizzeria(
                     mainViewModel = mainViewModel,
                     registroViewModel = registroViewModel,
-                    consultaViewModel = consultaViewModel
+                    consultaViewModel = consultaViewModel,
+                    pedidosViewModel = pedidosViewModel
                 )
             }
         }

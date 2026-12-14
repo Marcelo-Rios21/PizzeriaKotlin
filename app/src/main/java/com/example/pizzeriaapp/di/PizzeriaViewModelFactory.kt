@@ -9,12 +9,11 @@ import com.example.pizzeriaapp.viewmodel.ConsultaViewModel
 import com.example.pizzeriaapp.viewmodel.MainViewModel
 import com.example.pizzeriaapp.viewmodel.ProcesamientoPizzeria
 import com.example.pizzeriaapp.viewmodel.RegistroViewModel
+import com.example.pizzeriaapp.viewmodel.PedidosViewModel
 
-class PizzeriaViewModelFactory : ViewModelProvider.Factory {
-
-    private val repositorio by lazy {
-        PizzeriaRepositorioLocal()
-    }
+class PizzeriaViewModelFactory(
+    private val repositorio: PizzeriaRepositorioLocal
+) : ViewModelProvider.Factory {
 
     private val procesamiento by lazy {
         ProcesamientoPizzeria()
@@ -36,6 +35,13 @@ class PizzeriaViewModelFactory : ViewModelProvider.Factory {
 
             RegistroViewModel::class.java ->
                 RegistroViewModel(
+                    repositorio,
+                    procesamiento,
+                    extras.createSavedStateHandle()
+                )
+
+            PedidosViewModel::class.java ->
+                PedidosViewModel(
                     repositorio,
                     repositorio,
                     repositorio,
