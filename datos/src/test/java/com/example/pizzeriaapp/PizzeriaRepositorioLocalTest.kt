@@ -21,6 +21,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertThrows
 import org.junit.Test
+import com.example.pizzeriaapp.model.Pedido
 
 class PizzeriaRepositorioLocalTest {
 
@@ -209,6 +210,289 @@ class PizzeriaRepositorioLocalTest {
             EstadoPedido.EN_PREPARACION,
             preparado.estado
         )
+    }
+
+    // REP-17
+    @Test
+    fun consultaPedidosPorIdYProtegeInstantaneas() {
+        val local = PizzeriaRepositorioLocal()
+        val pedidos: PedidoRepositorio = local
+
+        assertEquals(
+            emptyList<Pedido>(),
+            pedidos.pedidosRegistrados.value
+        )
+
+        assertEquals(null, pedidos.obtenerPedido(1))
+
+        local.registrarCliente(cliente())
+        local.registrarProducto(producto())
+
+        val primero = pedidos.registrarPedido(
+            1, listOf(1), fecha = fecha
+        )
+
+        val anterior = pedidos.pedidosRegistrados.value
+
+        val segundo = pedidos.registrarPedido(
+            1, listOf(1, 1), fecha = fecha
+        )
+
+        val actual = pedidos.pedidosRegistrados.value
+
+        assertEquals(1, anterior.size)
+        assertEquals(2, actual.size)
+        assertSame(primero, pedidos.obtenerPedido(1))
+        assertSame(segundo, pedidos.obtenerPedido(2))
+        assertEquals(null, pedidos.obtenerPedido(999))
+
+        assertThrows(
+            UnsupportedOperationException::class.java
+        ) {
+            (actual as MutableList<Pedido>).clear()
+        }
+
+        assertEquals(
+            listOf(1, 2),
+            pedidos.pedidosRegistrados.value.map { it.id }
+        )
+
+        assertEquals(2, local.resumen.value.totalPedidos)
+    }
+
+    // REP-18
+    @Test
+    fun publicaRegistroActualizacionYCancelacion() {
+        runBlocking {
+            withTimeout(10000L) {
+                val local = PizzeriaRepositorioLocal()
+                val pedidos: PedidoRepositorio = local
+
+                local.registrarCliente(cliente())
+                local.registrarProducto(producto())
+
+                val registroPublicado = async(
+                    start = CoroutineStart.UNDISPATCHED
+                ) {
+                    pedidos.pedidosRegistrados.first {
+                        it.size == 1
+                    }
+                }
+
+                val inicial = pedidos.registrarPedido(
+                    1, listOf(1), fecha = fecha
+                )
+
+                val instantaneaInicial =
+                    registroPublicado.await()
+
+                assertSame(
+                    inicial,
+                    instantaneaInicial.single()
+                )
+
+                val preparacionPublicada = async(
+                    start = CoroutineStart.UNDISPATCHED
+                ) {
+                    pedidos.pedidosRegistrados.first {
+                        it.singleOrNull()?.estado ==
+                            EstadoPedido.EN_PREPARACION
+                    }
+                }
+
+                val preparado =
+                    pedidos.actualizarEstadoPedido(
+                        inicial.id,
+                        EstadoPedido.EN_PREPARACION
+                    )
+
+                val instantaneaPreparada =
+                    preparacionPublicada.await()
+
+                assertSame(
+                    preparado,
+                    instantaneaPreparada.single()
+                )
+
+                val cancelacionPublicada = async(
+                    start = CoroutineStart.UNDISPATCHED
+                ) {
+                    pedidos.pedidosRegistrados.first {
+                        it.singleOrNull()?.estado ==
+                            EstadoPedido.CANCELADO
+                    }
+                }
+
+                val cancelado =
+                    pedidos.cancelarPedido(inicial.id)
+
+                assertSame(
+                    cancelado,
+                    cancelacionPublicada.await().single()
+                )
+
+                assertSame(
+                    cancelado,
+                    pedidos.obtenerPedido(inicial.id)
+                )
+
+                assertEquals(
+                    EstadoPedido.PENDIENTE,
+                    instantaneaInicial.single().estado
+                )
+
+                assertEquals(
+                    EstadoPedido.EN_PREPARACION,
+                    instantaneaPreparada.single().estado
+                )
+
+                assertEquals(
+                    1,
+                    pedidos.pedidosRegistrados.value.size
+                )
+
+                assertEquals(
+                    1,
+                    local.resumen.value.totalPedidos
+                )
+            }
+        }
+    }
+
+    // REP-19
+    @Test
+    fun conservaInstantaneaAnteOperacionesInvalidas() {
+        val local = PizzeriaRepositorioLocal()
+        val pedidos: PedidoRepositorio = local
+
+        local.registrarCliente(cliente())
+        local.registrarProducto(producto())
+
+        val inicial = pedidos.registrarPedido(
+            1, listOf(1), fecha = fecha
+        )
+
+        val anterior = pedidos.pedidosRegistrados.value
+
+        assertThrows(
+            IllegalArgumentException::class.java
+        ) {
+            pedidos.registrarPedido(
+                1, listOf(999), fecha = fecha
+            )
+        }
+
+        assertSame(
+            anterior,
+            pedidos.pedidosRegistrados.value
+        )
+
+        assertThrows(
+            IllegalStateException::class.java
+        ) {
+            pedidos.actualizarEstadoPedido(
+                inicial.id,
+                EstadoPedido.ENTREGADO
+            )
+        }
+
+        assertSame(
+            anterior,
+            pedidos.pedidosRegistrados.value
+        )
+
+        assertThrows(
+            IllegalArgumentException::class.java
+        ) {
+            pedidos.cancelarPedido(999)
+        }
+
+        assertSame(
+            anterior,
+            pedidos.pedidosRegistrados.value
+        )
+
+        assertSame(
+            inicial,
+            pedidos.obtenerPedido(inicial.id)
+        )
+
+        assertEquals(
+            EstadoPedido.PENDIENTE,
+            inicial.estado
+        )
+    }
+
+    // REP-20
+    @Test
+    fun controlaActualizacionesConcurrentesDelMismoPedido() {
+        runBlocking {
+            withTimeout(10000L) {
+                val local = PizzeriaRepositorioLocal()
+                val pedidos: PedidoRepositorio = local
+
+                local.registrarCliente(cliente())
+                local.registrarProducto(producto())
+
+                val inicial = pedidos.registrarPedido(
+                    1, listOf(1), fecha = fecha
+                )
+
+                val resultados = List(2) {
+                    async(Dispatchers.Default) {
+                        runCatching {
+                            pedidos.actualizarEstadoPedido(
+                                inicial.id,
+                                EstadoPedido.EN_PREPARACION
+                            )
+                        }
+                    }
+                }.awaitAll()
+
+                assertEquals(
+                    1,
+                    resultados.count { it.isSuccess }
+                )
+
+                assertEquals(
+                    1,
+                    resultados.count {
+                        it.exceptionOrNull() is
+                            IllegalStateException
+                    }
+                )
+
+                val actualizado =
+                    resultados.single {
+                        it.isSuccess
+                    }.getOrThrow()
+
+                assertSame(
+                    actualizado,
+                    pedidos.obtenerPedido(inicial.id)
+                )
+
+                assertEquals(
+                    EstadoPedido.EN_PREPARACION,
+                    actualizado.estado
+                )
+
+                assertEquals(
+                    EstadoPedido.PENDIENTE,
+                    inicial.estado
+                )
+
+                assertEquals(
+                    1,
+                    pedidos.pedidosRegistrados.value.size
+                )
+
+                assertEquals(
+                    1,
+                    local.resumen.value.totalPedidos
+                )
+            }
+        }
     }
 
     // REP-01

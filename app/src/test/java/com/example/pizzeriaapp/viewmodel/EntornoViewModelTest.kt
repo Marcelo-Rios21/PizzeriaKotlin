@@ -24,6 +24,8 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Before
 import org.junit.Rule
+import java.util.Collections
+import kotlinx.coroutines.flow.asStateFlow
 
 @OptIn(ExperimentalCoroutinesApi::class)
 abstract class EntornoViewModelTest {
@@ -96,6 +98,18 @@ internal class RepositorioPruebas :
 
     val pedidos = mutableListOf<Pedido>()
 
+    private val _pedidos = MutableStateFlow<List<Pedido>>(
+        emptyList()
+    )
+
+    override val pedidosRegistrados: StateFlow<List<Pedido>> =
+        _pedidos.asStateFlow()
+
+    private fun actualizarPedidos() {
+        _pedidos.value =
+            Collections.unmodifiableList(pedidos.toList())
+    }
+
     var errorPedido: Exception? = null
 
     fun publicarResumen(valor: ResumenPizzeria) {
@@ -144,6 +158,7 @@ internal class RepositorioPruebas :
             pedidos[indice].cambiarEstado(nuevoEstado)
 
         pedidos[indice] = actualizado
+        actualizarPedidos()
 
         return actualizado
     }
@@ -169,6 +184,8 @@ internal class RepositorioPruebas :
         )
 
         pedidos.add(pedido)
+        actualizarPedidos()
+
         return pedido
     }
 

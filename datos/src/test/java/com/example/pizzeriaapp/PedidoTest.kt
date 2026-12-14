@@ -15,11 +15,12 @@ import org.junit.Test
 
 class PedidoTest {
 
-    private fun crearCliente() = Cliente(
+    private fun crearCliente(id: Int = 0) = Cliente(
         "Ana",
         "Calle 1",
         "56911111111",
-        "ana@ejemplo.cl"
+        "ana@ejemplo.cl",
+        id = id
     )
 
     private fun crearPizza() = Producto(
@@ -170,6 +171,100 @@ class PedidoTest {
             EstadoPedido.CANCELADO,
             primero.estado
         )
+    }
+
+    @Test
+    fun combinaPedidosDelMismoClienteRegistrado() {
+        val fecha = LocalDate.of(2026, 11, 14)
+
+        val primero = Pedido(
+            id = 1,
+            cliente = crearCliente(id = 1),
+            productos = listOf(crearPizza()),
+            fecha = fecha
+        )
+
+        val segundo = Pedido(
+            id = 2,
+            cliente = crearCliente(id = 1),
+            productos = listOf(crearPizza()),
+            fecha = fecha
+        )
+
+        val combinado = primero + segundo
+
+        assertEquals(1, combinado.cliente.id)
+        assertEquals(1, combinado.id)
+        assertEquals(2, combinado.productos.size)
+        assertEquals(24000.0, combinado.subtotal, 0.001)
+        assertEquals(28560.0, combinado.calcularTotal(), 0.001)
+        assertEquals(EstadoPedido.PENDIENTE, combinado.estado)
+    }
+
+    @Test
+    fun rechazaCombinarClientesConIdsDiferentes() {
+        val fecha = LocalDate.of(2026, 11, 14)
+
+        val clienteA = crearCliente(id = 1)
+        val clienteB = crearCliente(id = 2)
+
+        // Los datos personales son iguales,
+        // pero representan registros diferentes.
+        assertEquals(clienteA, clienteB)
+
+        val primero = Pedido(
+            id = 1,
+            cliente = clienteA,
+            productos = listOf(crearPizza()),
+            fecha = fecha
+        )
+
+        val segundo = Pedido(
+            id = 2,
+            cliente = clienteB,
+            productos = listOf(crearPizza()),
+            fecha = fecha
+        )
+
+        assertThrows(
+            IllegalArgumentException::class.java
+        ) {
+            primero + segundo
+        }
+
+        assertEquals(1, primero.productos.size)
+        assertEquals(1, segundo.productos.size)
+    }
+
+    @Test
+    fun rechazaCombinarClienteRegistradoYNoRegistrado() {
+        val fecha = LocalDate.of(2026, 11, 14)
+
+        val registrado = Pedido(
+            id = 1,
+            cliente = crearCliente(id = 1),
+            productos = listOf(crearPizza()),
+            fecha = fecha
+        )
+
+        val noRegistrado = Pedido(
+            id = 2,
+            cliente = crearCliente(),
+            productos = listOf(crearPizza()),
+            fecha = fecha
+        )
+
+        assertThrows(
+            IllegalArgumentException::class.java
+        ) {
+            registrado + noRegistrado
+        }
+
+        assertThrows(
+            IllegalArgumentException::class.java
+        ) {
+            noRegistrado + registrado
+        }
     }
 
     @Test

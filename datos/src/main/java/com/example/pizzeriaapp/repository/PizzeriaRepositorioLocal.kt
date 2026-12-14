@@ -20,6 +20,13 @@ class PizzeriaRepositorioLocal :
     private val registro = RegistroPizzeria()
     private val bloqueo = Any()
 
+    private val _pedidos = MutableStateFlow(
+        registro.listarPedidos()
+    )
+
+    override val pedidosRegistrados: StateFlow<List<Pedido>> =
+        _pedidos.asStateFlow()
+
     private val _resumen = MutableStateFlow(
         registro.resumen()
     )
@@ -68,6 +75,7 @@ class PizzeriaRepositorioLocal :
                 fecha = fecha
             )
 
+            actualizarPedidos()
             actualizarResumen()
             pedido
         }
@@ -77,10 +85,18 @@ class PizzeriaRepositorioLocal :
         pedidoId: Int,
         nuevoEstado: EstadoPedido
     ): Pedido = synchronized(bloqueo) {
-        registro.actualizarEstadoPedido(
+        val actualizado = registro.actualizarEstadoPedido(
             pedidoId,
             nuevoEstado
         )
+
+        actualizarPedidos()
+
+        actualizado
+    }
+
+    private fun actualizarPedidos() {
+        _pedidos.value = registro.listarPedidos()
     }
 
     private fun actualizarResumen() {

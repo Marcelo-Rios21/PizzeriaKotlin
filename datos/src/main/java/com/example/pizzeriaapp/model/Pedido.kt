@@ -76,7 +76,17 @@ class Pedido(
             "Solo se pueden combinar pedidos pendientes."
         }
 
-        require(cliente == otro.cliente) {
+        val mismoCliente = when {
+            cliente.id > 0 && otro.cliente.id > 0 ->
+                cliente.id == otro.cliente.id
+
+            cliente.id == 0 && otro.cliente.id == 0 ->
+                cliente == otro.cliente
+
+            else -> false
+        }
+
+        require(mismoCliente) {
             "Solo se pueden combinar pedidos del mismo cliente."
         }
 

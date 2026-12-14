@@ -6,6 +6,7 @@ import com.example.pizzeriaapp.model.EstadoPedido
 import com.example.pizzeriaapp.model.Producto
 import com.example.pizzeriaapp.model.ResumenPizzeria
 import java.time.LocalDate
+import java.util.Collections
 
 internal class RegistroPizzeria {
 
@@ -96,6 +97,9 @@ internal class RegistroPizzeria {
 
         return actualizado
     }
+
+    fun listarPedidos(): List<Pedido> =
+        Collections.unmodifiableList(pedidos.toList())
 
     fun resumen(): ResumenPizzeria {
         return ResumenPizzeria(
