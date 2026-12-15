@@ -2,6 +2,7 @@ package com.example.pizzeriaapp
 
 import com.example.pizzeriaapp.model.Cliente
 import com.example.pizzeriaapp.model.Pedido
+import com.example.pizzeriaapp.model.EstadoPedido
 import com.example.pizzeriaapp.model.Producto
 import com.example.pizzeriaapp.model.Repartidor
 
@@ -9,15 +10,17 @@ import java.time.LocalDate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class PedidoTest {
 
-    private fun crearCliente() = Cliente(
+    private fun crearCliente(id: Int = 0) = Cliente(
         "Ana",
         "Calle 1",
         "56911111111",
-        "ana@ejemplo.cl"
+        "ana@ejemplo.cl",
+        id = id
     )
 
     private fun crearPizza() = Producto(
@@ -25,6 +28,244 @@ class PedidoTest {
         12000.0,
         mapOf("Masa" to 1, "Pepperoni" to 1)
     )
+
+    @Test
+    fun validaTodasLasTransicionesDeEstado() {
+        val permitidas = setOf(
+            EstadoPedido.PENDIENTE to
+                EstadoPedido.EN_PREPARACION,
+
+            EstadoPedido.PENDIENTE to
+                EstadoPedido.CANCELADO,
+
+            EstadoPedido.EN_PREPARACION to
+                EstadoPedido.EN_CAMINO,
+
+            EstadoPedido.EN_PREPARACION to
+                EstadoPedido.CANCELADO,
+
+            EstadoPedido.EN_CAMINO to
+                EstadoPedido.ENTREGADO
+        )
+
+        for (actual in EstadoPedido.entries) {
+            for (destino in EstadoPedido.entries) {
+
+                val pedido = Pedido(
+                    id = 1,
+                    cliente = crearCliente(),
+                    productos = listOf(crearPizza()),
+                    estado = actual
+                )
+
+                if ((actual to destino) in permitidas) {
+                    val actualizado =
+                        pedido.cambiarEstado(destino)
+
+                    assertEquals(
+                        destino,
+                        actualizado.estado
+                    )
+                } else {
+                    assertThrows(
+                        IllegalStateException::class.java
+                    ) {
+                        pedido.cambiarEstado(destino)
+                    }
+                }
+
+                assertEquals(actual, pedido.estado)
+            }
+        }
+    }
+
+    @Test
+    fun conservaDatosYProtegeColeccionAlCambiarEstado() {
+        val pizza = crearPizza()
+        val seleccion = mutableListOf(pizza, pizza)
+        val cliente = crearCliente()
+        val fecha = LocalDate.of(2026, 12, 10)
+
+        val original = Pedido(
+            id = 1,
+            cliente = cliente,
+            productos = seleccion,
+            notas = "Sin cebolla",
+            fecha = fecha
+        )
+
+        seleccion.clear()
+
+        val actualizado = original.cambiarEstado(
+            EstadoPedido.EN_PREPARACION
+        )
+
+        assertTrue(original !== actualizado)
+
+        assertEquals(
+            EstadoPedido.PENDIENTE,
+            original.estado
+        )
+
+        assertEquals(
+            EstadoPedido.EN_PREPARACION,
+            actualizado.estado
+        )
+
+        assertEquals(original.id, actualizado.id)
+        assertEquals(cliente, actualizado.cliente)
+        assertEquals(fecha, actualizado.fecha)
+        assertEquals("Sin cebolla", actualizado.notas)
+
+        assertEquals(2, original.productos.size)
+        assertEquals(2, actualizado.productos.size)
+
+        assertThrows(
+            UnsupportedOperationException::class.java
+        ) {
+            (actualizado.productos as MutableList<Producto>)
+                .clear()
+        }
+
+        assertEquals(2, actualizado.productos.size)
+
+        assertEquals(
+            original.calcularTotal(),
+            actualizado.calcularTotal(),
+            0.001
+        )
+
+        assertEquals(
+            original.descuentoPromocional,
+            actualizado.descuentoPromocional,
+            0.001
+        )
+    }
+
+    @Test
+    fun rechazaCombinarPedidosFueraDePendiente() {
+        val cliente = crearCliente()
+        val fecha = LocalDate.of(2026, 11, 14)
+
+        val primero = Pedido(
+            1,
+            cliente,
+            listOf(crearPizza()),
+            fecha = fecha
+        ).cambiarEstado(EstadoPedido.CANCELADO)
+
+        val segundo = Pedido(
+            2,
+            cliente,
+            listOf(crearPizza()),
+            fecha = fecha
+        )
+
+        assertThrows(
+            IllegalArgumentException::class.java
+        ) {
+            primero + segundo
+        }
+
+        assertEquals(
+            EstadoPedido.CANCELADO,
+            primero.estado
+        )
+    }
+
+    @Test
+    fun combinaPedidosDelMismoClienteRegistrado() {
+        val fecha = LocalDate.of(2026, 11, 14)
+
+        val primero = Pedido(
+            id = 1,
+            cliente = crearCliente(id = 1),
+            productos = listOf(crearPizza()),
+            fecha = fecha
+        )
+
+        val segundo = Pedido(
+            id = 2,
+            cliente = crearCliente(id = 1),
+            productos = listOf(crearPizza()),
+            fecha = fecha
+        )
+
+        val combinado = primero + segundo
+
+        assertEquals(1, combinado.cliente.id)
+        assertEquals(1, combinado.id)
+        assertEquals(2, combinado.productos.size)
+        assertEquals(24000.0, combinado.subtotal, 0.001)
+        assertEquals(28560.0, combinado.calcularTotal(), 0.001)
+        assertEquals(EstadoPedido.PENDIENTE, combinado.estado)
+    }
+
+    @Test
+    fun rechazaCombinarClientesConIdsDiferentes() {
+        val fecha = LocalDate.of(2026, 11, 14)
+
+        val clienteA = crearCliente(id = 1)
+        val clienteB = crearCliente(id = 2)
+
+        // Los datos personales son iguales,
+        // pero representan registros diferentes.
+        assertEquals(clienteA, clienteB)
+
+        val primero = Pedido(
+            id = 1,
+            cliente = clienteA,
+            productos = listOf(crearPizza()),
+            fecha = fecha
+        )
+
+        val segundo = Pedido(
+            id = 2,
+            cliente = clienteB,
+            productos = listOf(crearPizza()),
+            fecha = fecha
+        )
+
+        assertThrows(
+            IllegalArgumentException::class.java
+        ) {
+            primero + segundo
+        }
+
+        assertEquals(1, primero.productos.size)
+        assertEquals(1, segundo.productos.size)
+    }
+
+    @Test
+    fun rechazaCombinarClienteRegistradoYNoRegistrado() {
+        val fecha = LocalDate.of(2026, 11, 14)
+
+        val registrado = Pedido(
+            id = 1,
+            cliente = crearCliente(id = 1),
+            productos = listOf(crearPizza()),
+            fecha = fecha
+        )
+
+        val noRegistrado = Pedido(
+            id = 2,
+            cliente = crearCliente(),
+            productos = listOf(crearPizza()),
+            fecha = fecha
+        )
+
+        assertThrows(
+            IllegalArgumentException::class.java
+        ) {
+            registrado + noRegistrado
+        }
+
+        assertThrows(
+            IllegalArgumentException::class.java
+        ) {
+            noRegistrado + registrado
+        }
+    }
 
     @Test
     fun calculaPedidoSinDescuento() {
@@ -94,8 +335,26 @@ class PedidoTest {
         assertEquals(51408.0, combinado.calcularTotal(), 0.001)
 
         val repartidor = Repartidor("Luis", "56922222222")
-        repartidor.entregarPedido(combinado)
+        val preparado = combinado.cambiarEstado(
+            EstadoPedido.EN_PREPARACION
+        )
 
-        assertEquals("En camino", combinado.estado)
+        val enCamino = repartidor.entregarPedido(preparado)
+
+        assertEquals(
+            EstadoPedido.PENDIENTE,
+            combinado.estado
+        )
+
+        assertEquals(
+            EstadoPedido.EN_CAMINO,
+            enCamino.estado
+        )
+
+        assertEquals(
+            combinado.calcularTotal(),
+            enCamino.calcularTotal(),
+            0.001
+        )
     }
 }

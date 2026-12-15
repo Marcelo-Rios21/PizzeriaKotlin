@@ -1,0 +1,33 @@
+package com.example.pizzeriaapp
+
+import android.app.Application
+import android.content.Context
+import androidx.test.runner.AndroidJUnitRunner
+import com.example.pizzeriaapp.repository.PizzeriaRepositorioLocal
+
+class PizzeriaApplicationPruebas : PizzeriaApplication() {
+
+    private var repositorioPruebas =
+        PizzeriaRepositorioLocal()
+
+    override val repositorio: PizzeriaRepositorioLocal
+        get() = repositorioPruebas
+
+    fun reiniciarRepositorio() {
+        repositorioPruebas = PizzeriaRepositorioLocal()
+    }
+}
+
+class PizzeriaTestRunner : AndroidJUnitRunner() {
+
+    override fun newApplication(
+        cl: ClassLoader?,
+        className: String?,
+        context: Context?
+    ): Application =
+        super.newApplication(
+            cl,
+            PizzeriaApplicationPruebas::class.java.name,
+            context
+        )
+}

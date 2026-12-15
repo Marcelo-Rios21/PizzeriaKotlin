@@ -5,20 +5,11 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.CreationExtras
 import com.example.pizzeriaapp.repository.PizzeriaRepositorioLocal
-import com.example.pizzeriaapp.viewmodel.ConsultaViewModel
-import com.example.pizzeriaapp.viewmodel.MainViewModel
-import com.example.pizzeriaapp.viewmodel.ProcesamientoPizzeria
-import com.example.pizzeriaapp.viewmodel.RegistroViewModel
+import com.example.pizzeriaapp.viewmodel.*
 
-class PizzeriaViewModelFactory : ViewModelProvider.Factory {
-
-    private val repositorio by lazy {
-        PizzeriaRepositorioLocal()
-    }
-
-    private val procesamiento by lazy {
-        ProcesamientoPizzeria()
-    }
+class PizzeriaViewModelFactory(
+    private val repositorio: PizzeriaRepositorioLocal
+) : ViewModelProvider.Factory {
 
     @Suppress("UNCHECKED_CAST")
     override fun <T : ViewModel> create(
@@ -27,24 +18,33 @@ class PizzeriaViewModelFactory : ViewModelProvider.Factory {
     ): T {
 
         val viewModel = when (modelClass) {
-
             MainViewModel::class.java ->
-                MainViewModel(
-                    repositorio,
-                    procesamiento
-                )
+                MainViewModel(repositorio)
 
             RegistroViewModel::class.java ->
                 RegistroViewModel(
                     repositorio,
-                    procesamiento,
                     extras.createSavedStateHandle()
                 )
 
             ConsultaViewModel::class.java ->
                 ConsultaViewModel(
                     repositorio,
-                    procesamiento,
+                    extras.createSavedStateHandle()
+                )
+
+            PedidosViewModel::class.java ->
+                PedidosViewModel(
+                    repositorio,
+                    repositorio,
+                    repositorio,
+                    extras.createSavedStateHandle()
+                )
+
+            RepartidoresViewModel::class.java ->
+                RepartidoresViewModel(
+                    repositorio,
+                    repositorio,
                     extras.createSavedStateHandle()
                 )
 

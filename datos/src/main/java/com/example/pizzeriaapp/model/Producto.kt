@@ -7,7 +7,8 @@ class Producto(
     val nombre: String,
     val precio: Double,
     val ingredientes: Map<String, Int>,
-    val categoria: String = "pizza"
+    val categoria: String = "pizza",
+    val id: Int = 0
 ) {
     init {
         require(nombre.isNotBlank()) {

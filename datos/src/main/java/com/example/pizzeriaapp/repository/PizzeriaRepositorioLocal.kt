@@ -3,6 +3,7 @@ package com.example.pizzeriaapp.repository
 import com.example.pizzeriaapp.local.RegistroPizzeria
 import com.example.pizzeriaapp.model.Cliente
 import com.example.pizzeriaapp.model.Pedido
+import com.example.pizzeriaapp.model.EstadoPedido
 import com.example.pizzeriaapp.model.Producto
 import com.example.pizzeriaapp.model.ResumenPizzeria
 import java.time.LocalDate
@@ -13,10 +14,44 @@ import kotlinx.coroutines.flow.asStateFlow
 class PizzeriaRepositorioLocal :
     ResumenRepositorio,
     RegistroRepositorio,
-    ProductoRepositorio {
+    ProductoRepositorio,
+    PedidoRepositorio,
+    RepartidorRepositorio {
 
     private val registro = RegistroPizzeria()
     private val bloqueo = Any()
+
+    private val _repartidores = MutableStateFlow<
+        List<com.example.pizzeriaapp.model.Repartidor>
+    >(emptyList())
+
+    override val repartidoresRegistrados =
+        _repartidores.asStateFlow()
+
+    override fun registrarRepartidor(
+        repartidor: com.example.pizzeriaapp.model.Repartidor
+    ) {
+        synchronized(bloqueo) {
+            require(
+                repartidor.nombre.isNotBlank() &&
+                    repartidor.contacto.isNotBlank()
+            ) {
+                "Completa los datos del repartidor."
+            }
+
+            _repartidores.value =
+                java.util.Collections.unmodifiableList(
+                    _repartidores.value + repartidor
+                )
+        }
+    }
+
+    private val _pedidos = MutableStateFlow(
+        registro.listarPedidos()
+    )
+
+    override val pedidosRegistrados: StateFlow<List<Pedido>> =
+        _pedidos.asStateFlow()
 
     private val _resumen = MutableStateFlow(
         registro.resumen()
@@ -25,9 +60,22 @@ class PizzeriaRepositorioLocal :
     override val resumen: StateFlow<ResumenPizzeria> =
         _resumen.asStateFlow()
 
+    private val _clientes =
+        MutableStateFlow<List<Cliente>>(emptyList())
+
+    override val clientesRegistrados: StateFlow<List<Cliente>> =
+        _clientes.asStateFlow()
+
+    private val _productos =
+        MutableStateFlow<List<Producto>>(emptyList())
+
+    override val productosRegistrados: StateFlow<List<Producto>> =
+        _productos.asStateFlow()
+
     override fun registrarCliente(cliente: Cliente) {
         synchronized(bloqueo) {
             registro.registrarCliente(cliente)
+            _clientes.value = registro.listarClientes()
             actualizarResumen()
         }
     }
@@ -35,15 +83,46 @@ class PizzeriaRepositorioLocal :
     override fun registrarProducto(producto: Producto) {
         synchronized(bloqueo) {
             registro.registrarProducto(producto)
+            _productos.value = registro.listarProductos()
         }
     }
 
-    override fun registrarPedido(fecha: LocalDate): Pedido {
+    override fun registrarPedido(
+        clienteId: Int,
+        productoIds: List<Int>,
+        notas: String?,
+        fecha: LocalDate
+    ): Pedido {
         return synchronized(bloqueo) {
-            val pedido = registro.registrarPedido(fecha)
+            val pedido = registro.registrarPedido(
+                clienteId = clienteId,
+                productoIds = productoIds,
+                notas = notas,
+                fecha = fecha
+            )
+
+            actualizarPedidos()
             actualizarResumen()
             pedido
         }
+    }
+
+    override fun actualizarEstadoPedido(
+        pedidoId: Int,
+        nuevoEstado: EstadoPedido
+    ): Pedido = synchronized(bloqueo) {
+        val actualizado = registro.actualizarEstadoPedido(
+            pedidoId,
+            nuevoEstado
+        )
+
+        actualizarPedidos()
+
+        actualizado
+    }
+
+    private fun actualizarPedidos() {
+        _pedidos.value = registro.listarPedidos()
     }
 
     private fun actualizarResumen() {

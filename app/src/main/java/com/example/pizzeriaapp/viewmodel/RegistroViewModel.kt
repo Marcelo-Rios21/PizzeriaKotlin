@@ -4,14 +4,8 @@ import androidx.lifecycle.LiveData
 import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
-import androidx.lifecycle.viewModelScope
 import com.example.pizzeriaapp.model.Cliente
 import com.example.pizzeriaapp.repository.RegistroRepositorio
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 data class EstadoCliente(
     val nombre: String = "",
@@ -23,9 +17,7 @@ data class EstadoCliente(
 
 class RegistroViewModel(
     private val repositorio: RegistroRepositorio,
-    private val procesamiento: ProcesamientoPizzeria,
-    private val estadoGuardado: SavedStateHandle,
-    private val dispatcher: CoroutineDispatcher = Dispatchers.Default
+    private val estadoGuardado: SavedStateHandle
 ) : ViewModel() {
 
     private val _cliente = MutableLiveData(
@@ -39,11 +31,7 @@ class RegistroViewModel(
 
     val cliente: LiveData<EstadoCliente> = _cliente
 
-    private val _mensajePedido = MutableLiveData<String?>(null)
-
-    val mensajePedido: LiveData<String?> = _mensajePedido
-
-    private var versionMensajePedido = 0L
+    val clientesRegistrados = repositorio.clientesRegistrados
 
     private fun estadoCliente(): EstadoCliente =
         requireNotNull(_cliente.value)
@@ -82,10 +70,6 @@ class RegistroViewModel(
     }
 
     fun registrarCliente() {
-        if (procesamiento.ocupado) {
-            return
-        }
-
         val estado = estadoCliente()
 
         try {
@@ -119,64 +103,10 @@ class RegistroViewModel(
         }
     }
 
-    fun registrarPedido() {
-        if (!procesamiento.iniciar("Generando pedido...")) {
-            return
-        }
-
-        _mensajePedido.value = null
-
-        val version = versionMensajePedido
-
-        viewModelScope.launch {
-
-            try {
-                procesamiento.conDuracionMinima {
-                    withContext(dispatcher) {
-                        repositorio.registrarPedido()
-                    }
-                }
-
-                publicarMensajePedido(
-                    version,
-                    "Pedido registrado."
-                )
-            } catch (error: CancellationException) {
-                throw error
-            } catch (error: IllegalStateException) {
-                publicarMensajePedido(
-                    version,
-                    error.message
-                        ?: "No se pudo completar la operacion."
-                )
-            } catch (error: Exception) {
-                publicarMensajePedido(
-                    version,
-                    "No se pudo completar la operacion."
-                )
-            } finally {
-                procesamiento.finalizar()
-            }
-        }
-    }
-
-    private fun publicarMensajePedido(
-        version: Long,
-        mensaje: String
-    ) {
-        if (version == versionMensajePedido) {
-            _mensajePedido.value = mensaje
-        }
-    }
-
     fun limpiarMensajeCliente() {
         actualizarCliente(
             estadoCliente().copy(mensaje = null)
         )
     }
 
-    fun limpiarMensajePedido() {
-        versionMensajePedido++
-        _mensajePedido.value = null
-    }
 }

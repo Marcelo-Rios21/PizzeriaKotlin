@@ -4,7 +4,8 @@ class Cliente(
     nombre: String,
     val direccion: String,
     telefono: String,
-    val correo: String
+    val correo: String,
+    val id: Int = 0
 ) : Usuario(nombre, telefono) {
 
     init {

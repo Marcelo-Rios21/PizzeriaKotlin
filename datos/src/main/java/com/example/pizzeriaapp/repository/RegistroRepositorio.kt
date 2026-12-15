@@ -1,14 +1,12 @@
 package com.example.pizzeriaapp.repository
 
 import com.example.pizzeriaapp.model.Cliente
-import com.example.pizzeriaapp.model.Pedido
-import java.time.LocalDate
+import kotlinx.coroutines.flow.StateFlow
 
 interface RegistroRepositorio {
 
+    val clientesRegistrados: StateFlow<List<Cliente>>
+
     fun registrarCliente(cliente: Cliente)
 
-    fun registrarPedido(
-        fecha: LocalDate = LocalDate.now()
-    ): Pedido
 }

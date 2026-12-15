@@ -10,7 +10,6 @@ class Repartidor(
         return "Repartidor: $nombre - $contacto"
     }
 
-    fun entregarPedido(pedido: Pedido) {
-        pedido.cambiarEstado("En camino")
-    }
+    fun entregarPedido(pedido: Pedido): Pedido =
+        pedido.cambiarEstado(EstadoPedido.EN_CAMINO)
 }

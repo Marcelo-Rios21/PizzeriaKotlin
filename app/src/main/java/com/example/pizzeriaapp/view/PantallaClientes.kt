@@ -8,10 +8,16 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import com.example.pizzeriaapp.viewmodel.EstadoCliente
+import com.example.pizzeriaapp.model.Cliente
+import androidx.compose.material3.Card
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.unit.dp
 
 @Composable
 fun PantallaClientes(
     estado: EstadoCliente,
+    clientes: List<Cliente>,
     habilitado: Boolean,
     onNombreChange: (String) -> Unit,
     onDireccionChange: (String) -> Unit,
@@ -62,5 +68,24 @@ fun PantallaClientes(
         }
 
         MensajePantalla(estado.mensaje)
+
+        Text(
+            "Clientes registrados",
+            style = MaterialTheme.typography.titleLarge
+        )
+
+        if (clientes.isEmpty()) {
+            Text("No hay clientes registrados.")
+        }
+
+        clientes.forEach { cliente ->
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp)) {
+                    Text("#${cliente.id} - ${cliente.nombre}")
+                    Text(cliente.direccion)
+                    Text(cliente.telefono)
+                }
+            }
+        }
     }
 }

@@ -41,7 +41,13 @@ class RegistroPizzeriaTest {
         registro.registrarCliente(cliente("Ana"))
         registro.registrarCliente(cliente("Luis"))
         registro.registrarProducto(producto())
-        registro.registrarPedido()
+
+        registro.registrarPedido(
+            clienteId = 1,
+            productoIds = listOf(1),
+            notas = null,
+            fecha = LocalDate.of(2026, 11, 14)
+        )
 
         val resumen = registro.resumen()
 
@@ -51,33 +57,61 @@ class RegistroPizzeriaTest {
     }
 
     @Test
-    fun pedidoUtilizaUltimoClienteYProducto() {
+    fun pedidoUtilizaClienteYProductosSeleccionados() {
         val registro = RegistroPizzeria()
-        val ultimoCliente = cliente("Maria")
-        val pizza = producto()
 
         registro.registrarCliente(cliente("Ana"))
-        registro.registrarCliente(ultimoCliente)
-        registro.registrarProducto(pizza)
+        registro.registrarCliente(cliente("Maria"))
 
-        val pedido = registro.registrarPedido(LocalDate.of(2026, 11, 14))
+        registro.registrarProducto(producto())
 
-        assertEquals(ultimoCliente, pedido.cliente)
-        assertEquals(pizza, pedido.productos.single())
-        assertEquals(14280.0, pedido.calcularTotal(), 0.001)
+        registro.registrarProducto(
+            Producto("Margarita", 10000.0, emptyMap())
+        )
+
+        registro.registrarProducto(
+            Producto("Vegetariana", 15000.0, emptyMap())
+        )
+
+        val pedido = registro.registrarPedido(
+            clienteId = 1,
+            productoIds = listOf(1, 1, 2),
+            notas = null,
+            fecha = LocalDate.of(2026, 11, 14)
+        )
+
+        assertEquals("Ana", pedido.cliente.nombre)
+        assertEquals(1, pedido.cliente.id)
+
+        assertEquals(
+            listOf(1, 1, 2),
+            pedido.productos.map { it.id }
+        )
+
+        assertEquals(40460.0, pedido.calcularTotal(), 0.001)
     }
 
-    @Test(expected = IllegalStateException::class)
+    @Test(expected = IllegalArgumentException::class)
     fun impidePedidosSinCliente() {
         val registro = RegistroPizzeria()
         registro.registrarProducto(producto())
-        registro.registrarPedido()
+        registro.registrarPedido(
+            clienteId = 1,
+            productoIds = listOf(1),
+            notas = null,
+            fecha = LocalDate.of(2026, 11, 14)
+        )
     }
 
-    @Test(expected = IllegalStateException::class)
+    @Test(expected = IllegalArgumentException::class)
     fun impidePedidosSinProducto() {
         val registro = RegistroPizzeria()
         registro.registrarCliente(cliente("Ana"))
-        registro.registrarPedido()
+        registro.registrarPedido(
+            clienteId = 1,
+            productoIds = listOf(1),
+            notas = null,
+            fecha = LocalDate.of(2026, 11, 14)
+        )
     }
 }

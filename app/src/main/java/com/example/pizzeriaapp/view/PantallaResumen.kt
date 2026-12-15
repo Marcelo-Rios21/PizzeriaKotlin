@@ -1,40 +1,81 @@
 package com.example.pizzeriaapp.view
 
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.dp
+import com.example.pizzeriaapp.R
 import com.example.pizzeriaapp.model.ResumenPizzeria
 
 @Composable
 fun PantallaResumen(
     resumen: ResumenPizzeria,
-    mensaje: String?,
-    modifier: Modifier = Modifier
+    onClientes: () -> Unit,
+    onProductos: () -> Unit,
+    onPedidos: () -> Unit,
+    onRepartidores: () -> Unit
 ) {
-    ContenidoPantalla(modifier) {
-        Text(
-            text = "Bienvenidos a la mejor pizzería de la ciudad"
-        )
+    ContenidoPantalla {
+        Column(
+            Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Image(
+                painter = painterResource(R.drawable.ic_pizzeria),
+                contentDescription = "Logo PizzeriaApp",
+                modifier = Modifier.size(96.dp)
+            )
+
+            Text(
+                "PizzeriaApp",
+                style = MaterialTheme.typography.headlineMedium
+            )
+
+            Text("Gestion de pedidos y despachos")
+        }
+
+        Card(Modifier.fillMaxWidth()) {
+            Column(
+                Modifier.padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    "Resumen de registros",
+                    style = MaterialTheme.typography.titleLarge
+                )
+
+                Text("Clientes registrados: ${resumen.totalClientes}")
+                Text("Pedidos realizados: ${resumen.totalPedidos}")
+                Text(
+                    "Último cliente registrado: " +
+                        (resumen.ultimoCliente ?: "Sin registros")
+                )
+            }
+        }
 
         Text(
-            text = "Resumen de registros",
+            "Administracion",
             style = MaterialTheme.typography.titleLarge
         )
 
-        Text(
-            text = "Clientes registrados: ${resumen.totalClientes}"
-        )
+        Button(onClientes, Modifier.fillMaxWidth()) {
+            Text("Clientes")
+        }
 
-        Text(
-            text = "Pedidos realizados: ${resumen.totalPedidos}"
-        )
+        Button(onProductos, Modifier.fillMaxWidth()) {
+            Text("Productos")
+        }
 
-        Text(
-            text = "Último cliente registrado: " +
-                (resumen.ultimoCliente ?: "Sin registros")
-        )
+        Button(onPedidos, Modifier.fillMaxWidth()) {
+            Text("Pedidos")
+        }
 
-        MensajePantalla(mensaje)
+        FilledTonalButton(onRepartidores, Modifier.fillMaxWidth()) {
+            Text("Repartidores")
+        }
     }
 }
