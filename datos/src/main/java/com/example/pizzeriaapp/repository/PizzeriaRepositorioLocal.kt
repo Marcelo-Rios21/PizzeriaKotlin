@@ -15,10 +15,36 @@ class PizzeriaRepositorioLocal :
     ResumenRepositorio,
     RegistroRepositorio,
     ProductoRepositorio,
-    PedidoRepositorio {
+    PedidoRepositorio,
+    RepartidorRepositorio {
 
     private val registro = RegistroPizzeria()
     private val bloqueo = Any()
+
+    private val _repartidores = MutableStateFlow<
+        List<com.example.pizzeriaapp.model.Repartidor>
+    >(emptyList())
+
+    override val repartidoresRegistrados =
+        _repartidores.asStateFlow()
+
+    override fun registrarRepartidor(
+        repartidor: com.example.pizzeriaapp.model.Repartidor
+    ) {
+        synchronized(bloqueo) {
+            require(
+                repartidor.nombre.isNotBlank() &&
+                    repartidor.contacto.isNotBlank()
+            ) {
+                "Completa los datos del repartidor."
+            }
+
+            _repartidores.value =
+                java.util.Collections.unmodifiableList(
+                    _repartidores.value + repartidor
+                )
+        }
+    }
 
     private val _pedidos = MutableStateFlow(
         registro.listarPedidos()

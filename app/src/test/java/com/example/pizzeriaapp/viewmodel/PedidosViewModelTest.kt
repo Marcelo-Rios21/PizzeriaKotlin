@@ -3,6 +3,7 @@ package com.example.pizzeriaapp.viewmodel
 import androidx.lifecycle.SavedStateHandle
 import com.example.pizzeriaapp.model.Cliente
 import com.example.pizzeriaapp.model.Producto
+import com.example.pizzeriaapp.model.EstadoPedido
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -18,8 +19,6 @@ class PedidosViewModelTest : EntornoViewModelTest() {
 
     private fun crearViewModel(
         repositorio: RepositorioPruebas,
-        procesamiento: ProcesamientoPizzeria =
-            ProcesamientoPizzeria(),
         estadoGuardado: SavedStateHandle =
             SavedStateHandle()
     ): PedidosViewModel = controlar(
@@ -27,9 +26,7 @@ class PedidosViewModelTest : EntornoViewModelTest() {
             repositorio,
             repositorio,
             repositorio,
-            procesamiento,
-            estadoGuardado,
-            dispatcher
+            estadoGuardado
         )
     )
 
@@ -94,9 +91,7 @@ class PedidosViewModelTest : EntornoViewModelTest() {
 
             viewModel.registrarPedido()
 
-            runCurrent()
-            advanceTimeBy(800)
-            runCurrent()
+
 
             val pedido = repositorio.pedidos.single()
 
@@ -173,176 +168,122 @@ class PedidosViewModelTest : EntornoViewModelTest() {
     }
 
     @Test
-    fun registraPedidoConProgresoYEvitaDuplicados() =
-        runTest {
-
-            val repositorio = RepositorioPruebas()
-            val procesamiento = ProcesamientoPizzeria()
-
-            val viewModel = crearViewModel(
-                repositorio,
-                procesamiento
-            )
-
-            seleccionarPedido(viewModel, repositorio)
-            viewModel.registrarPedido()
-            viewModel.registrarPedido()
-
-            assertEquals(
-                "Generando pedido...",
-                procesamiento.progreso.value
-            )
-
-            runCurrent()
-            advanceTimeBy(799)
-            runCurrent()
-
-            assertEquals(1, repositorio.solicitudesPedido)
-            assertTrue(procesamiento.ocupado)
-            assertNull(viewModel.mensajePedido.value)
-
-            advanceTimeBy(1)
-            runCurrent()
-
-            assertEquals(
-                "Pedido registrado.",
-                viewModel.mensajePedido.value
-            )
-
-            assertFalse(procesamiento.ocupado)
-            assertNull(procesamiento.progreso.value)
-        }
-
-    @Test
-    fun informaErrorDeNegocioYFinalizaProgreso() =
-        runTest {
-
-            val repositorio = RepositorioPruebas()
-            val procesamiento = ProcesamientoPizzeria()
-
-            repositorio.errorPedido = IllegalStateException(
-                "Primero registra un cliente."
-            )
-
-            val viewModel = crearViewModel(
-                repositorio,
-                procesamiento
-            )
-
-            seleccionarPedido(viewModel, repositorio)
-            viewModel.registrarPedido()
-
-            runCurrent()
-            advanceTimeBy(800)
-            runCurrent()
-
-            assertEquals(
-                "Primero registra un cliente.",
-                viewModel.mensajePedido.value
-            )
-
-            assertFalse(procesamiento.ocupado)
-        }
-
-    @Test
-    fun descartaMensajeAsincronoDePantallaAbandonada() =
-        runTest {
-
-            val repositorio = RepositorioPruebas()
-            val procesamiento = ProcesamientoPizzeria()
-
-            val viewModel = crearViewModel(
-                repositorio,
-                procesamiento
-            )
-
-            seleccionarPedido(viewModel, repositorio)
-            viewModel.registrarPedido()
-
-            runCurrent()
-            advanceTimeBy(100)
-            runCurrent()
-
-            viewModel.limpiarMensajePedido()
-
-            advanceTimeBy(700)
-            runCurrent()
-
-            assertEquals(1, repositorio.solicitudesPedido)
-            assertNull(viewModel.mensajePedido.value)
-            assertFalse(procesamiento.ocupado)
-
-            // Una nueva solicitud debe publicar su mensaje.
-
-            seleccionarPedido(viewModel, repositorio)
-            viewModel.registrarPedido()
-
-            runCurrent()
-            advanceTimeBy(800)
-            runCurrent()
-
-            assertEquals(2, repositorio.solicitudesPedido)
-
-            assertEquals(
-                "Pedido registrado.",
-                viewModel.mensajePedido.value
-            )
-        }
-
-    @Test
-    fun controlaErrorInesperadoYLiberaProcesamiento() =
-        runTest {
-
-            val repositorio = RepositorioPruebas()
-            val procesamiento = ProcesamientoPizzeria()
-
-            repositorio.errorPedido =
-                RuntimeException("Error simulado")
-
-            val viewModel = crearViewModel(
-                repositorio,
-                procesamiento
-            )
-
-            seleccionarPedido(viewModel, repositorio)
-            viewModel.registrarPedido()
-
-            runCurrent()
-            advanceTimeBy(800)
-            runCurrent()
-
-            assertEquals(
-                "No se pudo completar la operacion.",
-                viewModel.mensajePedido.value
-            )
-
-            assertFalse(procesamiento.ocupado)
-            assertNull(procesamiento.progreso.value)
-        }
-
-    @Test
-    fun impideRegistrarPedidoDuranteProcesamientoCompartido() {
+    fun registraPedidoInmediatamenteYEvitaDuplicados() {
         val repositorio = RepositorioPruebas()
-        val procesamiento = ProcesamientoPizzeria()
+        val vm = crearViewModel(repositorio)
 
-        val viewModel = crearViewModel(
-            repositorio,
-            procesamiento
-        )
+        seleccionarPedido(vm, repositorio)
+        vm.registrarPedido()
 
-        seleccionarPedido(viewModel, repositorio)
+        assertEquals("Pedido registrado.", vm.mensajePedido.value)
+        assertEquals(1, vm.pedidosRegistrados.value.size)
 
-        assertTrue(
-            procesamiento.iniciar("Cargando datos...")
-        )
+        vm.registrarPedido()
 
-        viewModel.registrarPedido()
-
-        assertEquals(0, repositorio.solicitudesPedido)
-        assertTrue(repositorio.pedidos.isEmpty())
-        assertTrue(procesamiento.ocupado)
-
-        procesamiento.finalizar()
+        assertEquals(1, repositorio.solicitudesPedido)
+        assertEquals(1, vm.pedidosRegistrados.value.size)
     }
 
+    @Test
+    fun informaErrorDeNegocioYConservaSeleccion() {
+        val repositorio = RepositorioPruebas()
+        val vm = crearViewModel(repositorio)
+
+        seleccionarPedido(vm, repositorio)
+        val seleccion = vm.seleccionPedido.value
+
+        repositorio.errorPedido =
+            IllegalStateException("Error de negocio.")
+
+        vm.registrarPedido()
+
+        assertEquals("Error de negocio.", vm.mensajePedido.value)
+        assertEquals(seleccion, vm.seleccionPedido.value)
+        assertTrue(vm.pedidosRegistrados.value.isEmpty())
+    }
+
+    @Test
+    fun limpiaMensajeSinEliminarPedido() {
+        val repositorio = RepositorioPruebas()
+        val vm = crearViewModel(repositorio)
+
+        seleccionarPedido(vm, repositorio)
+        vm.registrarPedido()
+        vm.limpiarMensajePedido()
+
+        assertNull(vm.mensajePedido.value)
+        assertEquals(1, vm.pedidosRegistrados.value.size)
+    }
+
+    @Test
+    fun controlaErrorInesperadoYPermiteReintentar() {
+        val repositorio = RepositorioPruebas()
+        val vm = crearViewModel(repositorio)
+
+        seleccionarPedido(vm, repositorio)
+
+        repositorio.errorPedido = RuntimeException("Error simulado")
+        vm.registrarPedido()
+
+        assertEquals(
+            "No se pudo completar la operacion.",
+            vm.mensajePedido.value
+        )
+
+        repositorio.errorPedido = null
+        vm.registrarPedido()
+
+        assertEquals("Pedido registrado.", vm.mensajePedido.value)
+        assertEquals(1, vm.pedidosRegistrados.value.size)
+    }
+
+    @Test
+    fun actualizaEstadoYConservaPedidosCancelados() {
+        val repositorio = RepositorioPruebas()
+        val vm = crearViewModel(repositorio)
+
+        seleccionarPedido(vm, repositorio)
+        vm.registrarPedido()
+
+        vm.actualizarEstado(1, EstadoPedido.EN_PREPARACION)
+
+        assertEquals(
+            EstadoPedido.EN_PREPARACION,
+            vm.pedidosRegistrados.value.single().estado
+        )
+
+        vm.cancelarPedido(1)
+
+        assertEquals(
+            EstadoPedido.CANCELADO,
+            vm.pedidosRegistrados.value.single().estado
+        )
+
+        vm.actualizarEstado(1, EstadoPedido.ENTREGADO)
+
+        assertEquals(
+            EstadoPedido.CANCELADO,
+            vm.pedidosRegistrados.value.single().estado
+        )
+    }
+
+    @Test
+    fun rechazaIdentificadoresInexistentes() {
+        val repositorio = RepositorioPruebas()
+        prepararCatalogos(repositorio)
+
+        val vm = crearViewModel(repositorio)
+
+        vm.seleccionarCliente(999)
+        vm.agregarProducto(1)
+        vm.registrarPedido()
+
+        assertEquals(0, repositorio.solicitudesPedido)
+
+        vm.seleccionarCliente(1)
+        vm.agregarProducto(999)
+        vm.registrarPedido()
+
+        assertEquals(0, repositorio.solicitudesPedido)
+    }
 }

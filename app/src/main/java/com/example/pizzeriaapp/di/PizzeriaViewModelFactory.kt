@@ -5,19 +5,11 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.CreationExtras
 import com.example.pizzeriaapp.repository.PizzeriaRepositorioLocal
-import com.example.pizzeriaapp.viewmodel.ConsultaViewModel
-import com.example.pizzeriaapp.viewmodel.MainViewModel
-import com.example.pizzeriaapp.viewmodel.ProcesamientoPizzeria
-import com.example.pizzeriaapp.viewmodel.RegistroViewModel
-import com.example.pizzeriaapp.viewmodel.PedidosViewModel
+import com.example.pizzeriaapp.viewmodel.*
 
 class PizzeriaViewModelFactory(
     private val repositorio: PizzeriaRepositorioLocal
 ) : ViewModelProvider.Factory {
-
-    private val procesamiento by lazy {
-        ProcesamientoPizzeria()
-    }
 
     @Suppress("UNCHECKED_CAST")
     override fun <T : ViewModel> create(
@@ -26,17 +18,18 @@ class PizzeriaViewModelFactory(
     ): T {
 
         val viewModel = when (modelClass) {
-
             MainViewModel::class.java ->
-                MainViewModel(
-                    repositorio,
-                    procesamiento
-                )
+                MainViewModel(repositorio)
 
             RegistroViewModel::class.java ->
                 RegistroViewModel(
                     repositorio,
-                    procesamiento,
+                    extras.createSavedStateHandle()
+                )
+
+            ConsultaViewModel::class.java ->
+                ConsultaViewModel(
+                    repositorio,
                     extras.createSavedStateHandle()
                 )
 
@@ -45,14 +38,13 @@ class PizzeriaViewModelFactory(
                     repositorio,
                     repositorio,
                     repositorio,
-                    procesamiento,
                     extras.createSavedStateHandle()
                 )
 
-            ConsultaViewModel::class.java ->
-                ConsultaViewModel(
+            RepartidoresViewModel::class.java ->
+                RepartidoresViewModel(
                     repositorio,
-                    procesamiento,
+                    repositorio,
                     extras.createSavedStateHandle()
                 )
 

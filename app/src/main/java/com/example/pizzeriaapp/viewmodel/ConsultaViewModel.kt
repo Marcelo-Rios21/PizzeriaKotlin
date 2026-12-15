@@ -15,7 +15,6 @@ data class EstadoProducto(
 
 class ConsultaViewModel(
     private val repositorio: ProductoRepositorio,
-    private val procesamiento: ProcesamientoPizzeria,
     private val estadoGuardado: SavedStateHandle
 ) : ViewModel() {
 
@@ -27,6 +26,8 @@ class ConsultaViewModel(
     )
 
     val producto: LiveData<EstadoProducto> = _producto
+
+    val productosRegistrados = repositorio.productosRegistrados
 
     private fun estadoProducto(): EstadoProducto =
         requireNotNull(_producto.value)
@@ -51,10 +52,6 @@ class ConsultaViewModel(
     }
 
     fun registrarProducto() {
-        if (procesamiento.ocupado) {
-            return
-        }
-
         val estado = estadoProducto()
 
         if (estado.nombre.isBlank()) {

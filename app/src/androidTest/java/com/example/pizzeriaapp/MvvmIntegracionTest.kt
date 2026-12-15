@@ -1,51 +1,56 @@
 package com.example.pizzeriaapp
 
-import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.test.SemanticsMatcher
-import androidx.compose.ui.test.assert
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsEnabled
-import androidx.compose.ui.test.assertTextContains
-import androidx.compose.ui.test.hasClickAction
-import androidx.compose.ui.test.hasSetTextAction
-import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
-import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.onNodeWithContentDescription
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.test.performTextReplacement
-import androidx.compose.ui.text.AnnotatedString
-import androidx.lifecycle.ViewModelProvider
-import androidx.test.espresso.Espresso
-import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.espresso.Espresso
+import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
+import androidx.test.runner.lifecycle.Stage
 import com.example.pizzeriaapp.model.Cliente
-import org.junit.rules.ExternalResource
-import com.example.pizzeriaapp.viewmodel.MainViewModel
-import com.example.pizzeriaapp.viewmodel.PedidosViewModel
+import com.example.pizzeriaapp.model.Producto
+import com.example.pizzeriaapp.model.EstadoPedido
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.ExternalResource
 import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class MvvmIntegracionTest {
 
+    private val aplicacion
+        get() = ApplicationProvider.getApplicationContext<
+            PizzeriaApplicationPruebas>()
+
     @get:Rule(order = 0)
     val aislamiento = object : ExternalResource() {
 
         override fun before() {
-            val aplicacion =
-                ApplicationProvider.getApplicationContext<
-                    PizzeriaApplicationPruebas>()
-
             InstrumentationRegistry.getInstrumentation()
                 .runOnMainSync {
                     aplicacion.reiniciarRepositorio()
+                }
+        }
+
+        override fun after() {
+            InstrumentationRegistry.getInstrumentation()
+                .runOnMainSync {
+                    val monitor = ActivityLifecycleMonitorRegistry
+                        .getInstance()
+
+                    listOf(
+                        Stage.RESUMED,
+                        Stage.STARTED,
+                        Stage.PAUSED,
+                        Stage.STOPPED
+                    ).flatMap {
+                        monitor.getActivitiesInStage(it)
+                    }.distinct().forEach {
+                        if (!it.isFinishing) it.finish()
+                    }
                 }
         }
     }
@@ -53,635 +58,356 @@ class MvvmIntegracionTest {
     @get:Rule(order = 1)
     val compose = createAndroidComposeRule<MainActivity>()
 
-    // ======================================
-    // COMPONENTES REUTILIZABLES
-    // ======================================
-
-    private fun esperarTexto(texto: String) {
-        compose.waitUntil(timeoutMillis = 10000) {
-            compose.onAllNodesWithText(texto)
-                .fetchSemanticsNodes()
-                .isNotEmpty()
+    private fun esperar(texto: String) {
+        compose.waitUntil(10000) {
+            try {
+                compose.onAllNodesWithText(texto)
+                    .fetchSemanticsNodes().isNotEmpty()
+            } catch (error: IllegalStateException) {
+                if (error.message?.startsWith(
+                    "No compose hierarchies found"
+                ) == true) {
+                    false
+                } else {
+                    throw error
+                }
+            }
         }
 
         compose.waitForIdle()
     }
 
-    private fun esperarAusencia(texto: String) {
-        compose.waitUntil(timeoutMillis = 10000) {
-            compose.onAllNodesWithText(texto)
-                .fetchSemanticsNodes()
-                .isEmpty()
-        }
+    private fun abrir(nombre: String) {
+        esperar("PizzeriaApp - Inicio")
+
+        compose.onNode(
+            hasText(nombre) and hasClickAction()
+        ).performScrollTo().performClick()
+
+        esperar("PizzeriaApp - $nombre")
     }
 
-    private fun esperarCargaInicial() {
-        esperarTexto("Resumen de registros")
-        esperarAusencia("Cargando datos...")
+    private fun volver() {
+        Espresso.closeSoftKeyboard()
+
+        compose.onNodeWithText("Volver").performClick()
+
+        esperar("PizzeriaApp - Inicio")
     }
 
-    private fun navegar(pantalla: String) {
-        compose.onNodeWithContentDescription(
-            "Abrir menú de navegación"
-        ).performClick()
-
-        compose.onNodeWithText(
-            pantalla
-        ).performClick()
-
-        esperarTexto("PizzeriaApp - $pantalla")
-
-        compose.waitForIdle()
-    }
-
-    private fun campo(etiqueta: String) =
+    private fun escribir(etiqueta: String, texto: String) {
         compose.onNode(
             hasSetTextAction() and hasText(etiqueta)
-        )
-
-    private fun escribir(
-        etiqueta: String,
-        valor: String
-    ) {
-        campo(etiqueta)
-            .performScrollTo()
-            .performTextReplacement(valor)
+        ).performScrollTo().performTextReplacement(texto)
     }
 
-    private fun verificarCampo(
-        etiqueta: String,
-        valor: String
-    ) {
-        campo(etiqueta)
-            .performScrollTo()
-            .assertTextContains(valor)
-    }
-
-    private fun verificarCampoVacio(
-        etiqueta: String
-    ) {
-        campo(etiqueta).assert(
-            SemanticsMatcher.expectValue(
-                SemanticsProperties.EditableText,
-                AnnotatedString("")
-            )
-        )
-    }
-
-    private fun presionarBoton(texto: String) {
+    private fun pulsar(texto: String) {
         Espresso.closeSoftKeyboard()
 
         compose.onNode(
             hasText(texto) and hasClickAction()
-        )
-            .performScrollTo()
-            .assertIsEnabled()
-            .performClick()
+        ).performScrollTo().performClick()
     }
 
-    private fun registrarClienteValido() {
-        navegar("Clientes")
+    private fun registroCliente() {
+        abrir("Clientes")
 
         escribir("Nombre", "Ana Perez")
         escribir("Dirección", "Avenida Central 123")
         escribir("Teléfono", "56912345678")
         escribir("Correo", "ana@ejemplo.cl")
 
-        presionarBoton("Registrar cliente")
+        pulsar("Registrar cliente")
+        esperar("Cliente registrado.")
 
-        esperarTexto("Cliente registrado.")
+        volver()
     }
 
-    private fun registrarProductoValido() {
-        navegar("Productos")
+    private fun registroProducto() {
+        abrir("Productos")
 
-        escribir(
-            "Nombre del producto",
-            "Pizza Pepperoni"
-        )
-
+        escribir("Nombre del producto", "Pizza Pepperoni")
         escribir("Precio en CLP", "12000")
 
-        presionarBoton("Registrar producto")
+        pulsar("Registrar producto")
+        esperar("Producto registrado.")
 
-        esperarTexto("Producto registrado.")
+        volver()
     }
 
-    private fun seleccionarPedidoValido() {
-        compose.onNodeWithTag("cliente-1")
-            .performScrollTo()
-            .performClick()
+    private fun elementoPedido(tag: String): SemanticsNodeInteraction {
+        compose.onNodeWithTag("lista-pedidos")
+            .performScrollToNode(hasTestTag(tag))
 
-        compose.onNodeWithTag("agregar-producto-1")
-            .performScrollTo()
-            .performClick()
+        return compose.onNodeWithTag(tag)
     }
 
-    private fun registrarPedidoValido() {
-        navegar("Pedidos")
-
-        seleccionarPedidoValido()
-        presionarBoton("Registrar pedido")
-
-        esperarTexto("Pedido registrado.")
-        esperarAusencia("Generando pedido...")
-    }
-
-    private fun verificarResumen(
-        clientes: Int,
-        pedidos: Int,
-        ultimoCliente: String
-    ) {
-        esperarTexto("Resumen de registros")
-
-        compose.onNodeWithText(
-            "Clientes registrados: $clientes"
-        ).assertIsDisplayed()
-
-        compose.onNodeWithText(
-            "Pedidos realizados: $pedidos"
-        ).assertIsDisplayed()
-
-        compose.onNodeWithText(
-            "Último cliente registrado: $ultimoCliente"
-        ).assertIsDisplayed()
-    }
-
-    // ======================================
-    // INT-07: REPOSITORIO DE APPLICATION
-    // ======================================
-
-    @Test
-    fun comparteRepositorioDeAplicacionConLaInterfaz() {
-        esperarCargaInicial()
-
-        verificarResumen(
-            clientes = 0,
-            pedidos = 0,
-            ultimoCliente = "Sin registros"
-        )
-
-        registrarClienteValido()
-
-        val aplicacion =
-            ApplicationProvider.getApplicationContext<
-                PizzeriaApplicationPruebas>()
-
+    private fun prepararCatalogos() {
         compose.runOnIdle {
-            val repositorio = aplicacion.repositorio
-
-            assertEquals(
-                1,
-                repositorio.resumen.value.totalClientes
+            aplicacion.repositorio.registrarCliente(
+                Cliente("Ana Perez", "Calle 1", "123456", "ana@ejemplo.cl")
             )
 
-            assertEquals(
-                "Ana Perez",
-                repositorio.resumen.value.ultimoCliente
-            )
-
-            repositorio.registrarCliente(
-                Cliente(
-                    nombre = "Luis Soto",
-                    direccion = "Calle de prueba",
-                    telefono = "56912345678",
-                    correo = "luis@ejemplo.cl"
-                )
+            aplicacion.repositorio.registrarProducto(
+                Producto("Pizza Pepperoni", 12000.0, emptyMap())
             )
         }
-
-        navegar("Inicio")
-
-        verificarResumen(
-            clientes = 2,
-            pedidos = 0,
-            ultimoCliente = "Luis Soto"
-        )
-
-        compose.activityRule.scenario.recreate()
-
-        esperarTexto("Resumen de registros")
-
-        verificarResumen(
-            clientes = 2,
-            pedidos = 0,
-            ultimoCliente = "Luis Soto"
-        )
     }
 
-    // ======================================
-    // INT-01: INICIO Y NAVEGACION
-    // ======================================
+    private fun seleccionarPedido() {
+        elementoPedido("cliente-1").performClick()
+        elementoPedido("agregar-producto-1").performClick()
+    }
 
     @Test
-    fun inicioYNavegacionEntrePantallas() {
-        esperarCargaInicial()
+    fun inicioYNavegacionEntreActivities() {
+        esperar("Resumen de registros")
 
-        verificarResumen(
-            clientes = 0,
-            pedidos = 0,
-            ultimoCliente = "Sin registros"
+        compose.onNodeWithContentDescription(
+            "Logo PizzeriaApp"
+        ).assertExists()
+
+        val destinos = listOf(
+            "Clientes" to ClientesActivity::class.java,
+            "Productos" to ProductosActivity::class.java,
+            "Pedidos" to PedidosActivity::class.java,
+            "Repartidores" to RepartidoresActivity::class.java
         )
 
-        compose.onNodeWithText(
-            "Total de ejemplo",
-            substring = true
-        ).assertDoesNotExist()
+        destinos.forEach { (nombre, clase) ->
+            abrir(nombre)
 
-        navegar("Clientes")
+            compose.runOnIdle {
+                val activas = ActivityLifecycleMonitorRegistry
+                    .getInstance()
+                    .getActivitiesInStage(Stage.RESUMED)
 
-        campo("Nombre").assertIsDisplayed()
+                assertTrue(activas.any { clase.isInstance(it) })
+            }
 
-        navegar("Productos")
-
-        campo(
-            "Nombre del producto"
-        ).assertIsDisplayed()
-
-        navegar("Pedidos")
-
-        compose.onNode(
-            hasText("Registrar pedido") and
-                hasClickAction()
-        ).assertIsDisplayed()
-
-        val actividad = compose.activity
-
-        compose.runOnIdle {
-            actividad.onBackPressedDispatcher
-                .onBackPressed()
+            volver()
         }
-
-        esperarTexto("PizzeriaApp - Inicio")
-
-        verificarResumen(
-            clientes = 0,
-            pedidos = 0,
-            ultimoCliente = "Sin registros"
-        )
     }
-
-    // ======================================
-    // INT-02: VALIDACIONES Y MENSAJES
-    // ======================================
-
-    @Test
-    fun rechazaPedidosSinRequisitosYAislaErrores() {
-        esperarCargaInicial()
-
-        navegar("Pedidos")
-
-        presionarBoton("Registrar pedido")
-
-        esperarTexto(
-            "Primero registra un cliente."
-        )
-
-        navegar("Clientes")
-
-        compose.onNodeWithText(
-            "Primero registra un cliente."
-        ).assertDoesNotExist()
-
-        navegar("Pedidos")
-
-        compose.onNodeWithText(
-            "Primero registra un cliente."
-        ).assertDoesNotExist()
-
-        registrarClienteValido()
-
-        navegar("Pedidos")
-
-        presionarBoton("Registrar pedido")
-
-        esperarTexto(
-            "Primero registra un producto."
-        )
-
-        navegar("Inicio")
-
-        compose.onNodeWithText(
-            "Primero registra un producto."
-        ).assertDoesNotExist()
-
-        verificarResumen(
-            clientes = 1,
-            pedidos = 0,
-            ultimoCliente = "Ana Perez"
-        )
-    }
-
-    // ======================================
-    // INT-03: FLUJO COMPLETO
-    // ======================================
 
     @Test
     fun registraClienteProductoYPedidoActualizandoResumen() {
-        esperarCargaInicial()
+        registroCliente()
+        registroProducto()
 
-        registrarClienteValido()
+        abrir("Pedidos")
+        seleccionarPedido()
 
-        verificarCampoVacio("Nombre")
-        verificarCampoVacio("Dirección")
-        verificarCampoVacio("Teléfono")
-        verificarCampoVacio("Correo")
+        elementoPedido("agregar-producto-1").performClick()
+        elementoPedido("confirmar-pedido")
+            .assertIsEnabled().performClick()
 
-        navegar("Inicio")
+        esperar("Pedido registrado.")
 
-        verificarResumen(
-            clientes = 1,
-            pedidos = 0,
-            ultimoCliente = "Ana Perez"
-        )
+        compose.runOnIdle {
+            val pedido =
+                aplicacion.repositorio.pedidosRegistrados.value.single()
 
-        navegar("Productos")
+            assertEquals(2, pedido.productos.size)
+            assertEquals(1, pedido.cliente.id)
+        }
 
-        escribir(
-            "Nombre del producto",
-            "Pizza Pepperoni"
-        )
+        volver()
 
-        escribir("Precio en CLP", "-500")
-
-        presionarBoton("Registrar producto")
-
-        esperarTexto(
-            "El precio del producto debe ser valido y no negativo."
-        )
-
-        verificarCampo(
-            "Nombre del producto",
-            "Pizza Pepperoni"
-        )
-
-        verificarCampo(
-            "Precio en CLP",
-            "-500"
-        )
-
-        escribir("Precio en CLP", "12000")
-
-        presionarBoton("Registrar producto")
-
-        esperarTexto("Producto registrado.")
-
-        verificarCampoVacio(
-            "Nombre del producto"
-        )
-
-        verificarCampoVacio("Precio en CLP")
-
-        registrarPedidoValido()
-
-        navegar("Inicio")
-
-        verificarResumen(
-            clientes = 1,
-            pedidos = 1,
-            ultimoCliente = "Ana Perez"
-        )
-
-        compose.onNodeWithText(
-            "Pedido registrado."
-        ).assertDoesNotExist()
+        esperar("Clientes registrados: 1")
+        esperar("Pedidos realizados: 1")
     }
 
-    // ======================================
-    // INT-04: ESTADO DE FORMULARIOS
-    // ======================================
-
     @Test
-    fun conservaFormulariosYLimpiaMensajesAlNavegar() {
-        esperarCargaInicial()
+    fun validaPedidoEnTiempoReal() {
+        abrir("Pedidos")
 
-        navegar("Clientes")
+        elementoPedido("confirmar-pedido").assertIsNotEnabled()
 
-        escribir("Nombre", "Carlos Soto")
-        escribir("Dirección", "Avenida Norte 456")
+        compose.runOnIdle {
+            aplicacion.repositorio.registrarCliente(
+                Cliente("Ana", "Calle 1", "1234", "ana@ejemplo.cl")
+            )
 
-        presionarBoton("Registrar cliente")
+            aplicacion.repositorio.registrarProducto(
+                Producto("Pizza", 12000.0, emptyMap())
+            )
+        }
 
-        esperarTexto(
-            "Completa todos los datos del cliente."
-        )
+        elementoPedido("confirmar-pedido").assertIsNotEnabled()
 
-        navegar("Productos")
+        seleccionarPedido()
 
-        compose.onNodeWithText(
-            "Completa todos los datos del cliente."
-        ).assertDoesNotExist()
+        elementoPedido("confirmar-pedido").assertIsEnabled()
 
-        escribir(
-            "Nombre del producto",
-            "Pizza Vegetariana"
-        )
-
-        escribir("Precio en CLP", "abc")
-
-        presionarBoton("Registrar producto")
-
-        esperarTexto(
-            "Ingresa un precio numerico valido."
-        )
-
-        navegar("Clientes")
-
-        verificarCampo("Nombre", "Carlos Soto")
-
-        verificarCampo(
-            "Dirección",
-            "Avenida Norte 456"
-        )
-
-        compose.onNodeWithText(
-            "Completa todos los datos del cliente."
-        ).assertDoesNotExist()
-
-        compose.onNodeWithText(
-            "Ingresa un precio numerico valido."
-        ).assertDoesNotExist()
-
-        navegar("Productos")
-
-        verificarCampo(
-            "Nombre del producto",
-            "Pizza Vegetariana"
-        )
-
-        verificarCampo("Precio en CLP", "abc")
-
-        compose.onNodeWithText(
-            "Ingresa un precio numerico valido."
-        ).assertDoesNotExist()
-
-        navegar("Inicio")
-
-        verificarResumen(
-            clientes = 0,
-            pedidos = 0,
-            ultimoCliente = "Sin registros"
-        )
+        volver()
     }
 
-    // ======================================
-    // INT-05: RECREACION DE ACTIVITY
-    // ======================================
+    @Test
+    fun consultaCatalogoDeProductos() {
+        registroProducto()
+
+        abrir("Productos")
+
+        esperar("Catalogo de productos")
+
+        compose.onNodeWithText(
+            "#1 - Pizza Pepperoni"
+        ).performScrollTo().assertIsDisplayed()
+
+        volver()
+    }
+
+
 
     @Test
-    fun conservaRegistrosYFormulariosAlRecrearActivity() {
-        esperarCargaInicial()
+    fun comparteRepositorioDeAplicacionConLaInterfaz() {
+        registroCliente()
 
-        registrarClienteValido()
-        registrarProductoValido()
-        registrarPedidoValido()
+        compose.runOnIdle {
+            assertEquals(
+                1,
+                aplicacion.repositorio.clientesRegistrados.value.size
+            )
 
-        navegar("Productos")
+            aplicacion.repositorio.registrarCliente(
+                Cliente("Luis", "Calle 2", "123456", "luis@ejemplo.cl")
+            )
+        }
 
-        escribir(
-            "Nombre del producto",
-            "Pizza Vegetariana"
-        )
-
-        escribir("Precio en CLP", "15000")
-
-        Espresso.closeSoftKeyboard()
-
-        navegar("Clientes")
-
-        escribir("Nombre", "Carlos Soto")
-        escribir("Dirección", "Avenida Norte 456")
-
-        Espresso.closeSoftKeyboard()
-
-        // Recreacion sin finalizar el proceso.
+        esperar("Clientes registrados: 2")
 
         compose.activityRule.scenario.recreate()
 
-        esperarTexto("PizzeriaApp - Clientes")
-
-        verificarCampo("Nombre", "Carlos Soto")
-
-        verificarCampo(
-            "Dirección",
-            "Avenida Norte 456"
-        )
-
-        navegar("Productos")
-
-        verificarCampo(
-            "Nombre del producto",
-            "Pizza Vegetariana"
-        )
-
-        verificarCampo(
-            "Precio en CLP",
-            "15000"
-        )
-
-        navegar("Inicio")
-
-        verificarResumen(
-            clientes = 1,
-            pedidos = 1,
-            ultimoCliente = "Ana Perez"
-        )
-
-        // Verificar que los ViewModels conservan
-        // su acceso al mismo repositorio.
-
-        registrarPedidoValido()
-
-        navegar("Inicio")
-
-        verificarResumen(
-            clientes = 1,
-            pedidos = 2,
-            ultimoCliente = "Ana Perez"
-        )
+        esperar("Clientes registrados: 2")
     }
 
-    // ======================================
-    // INT-06: MENSAJES ASINCRONOS
-    // ======================================
-
     @Test
-    fun descartaMensajeAsincronoAlAbandonarPedidos() {
-        esperarCargaInicial()
+    fun actualizaYCancelaPedidos() {
+        prepararCatalogos()
+        abrir("Pedidos")
+        seleccionarPedido()
 
-        registrarClienteValido()
-        registrarProductoValido()
+        elementoPedido("confirmar-pedido").performClick()
+        esperar("Pedido registrado.")
 
-        navegar("Pedidos")
+        elementoPedido("estado-1-EN_PREPARACION").performClick()
 
-        val actividad = compose.activity
+        esperar("Estado actualizado.")
 
-        // Iniciar la operacion y navegar dentro
-        // del mismo turno del hilo principal.
-        // Evita depender de la velocidad del AVD.
+        elementoPedido("cancelar-1").performClick()
+
+        compose.onNodeWithText(
+            "Confirmar cancelacion"
+        ).performClick()
+
+        esperar("Pedido cancelado.")
 
         compose.runOnIdle {
-            val proveedor = ViewModelProvider(
-                actividad
-            )
-
-            val pedidos = proveedor[
-                PedidosViewModel::class.java
-            ]
-
-            val inicio = proveedor[
-                MainViewModel::class.java
-            ]
-
-            pedidos.seleccionarCliente(1)
-            pedidos.agregarProducto(1)
-            pedidos.registrarPedido()
-
             assertEquals(
-                "Generando pedido...",
-                inicio.progreso.value
+                EstadoPedido.CANCELADO,
+                aplicacion.repositorio.pedidosRegistrados.value.single().estado
             )
-
-            actividad.onBackPressedDispatcher
-                .onBackPressed()
         }
 
-        esperarTexto("PizzeriaApp - Inicio")
+        volver()
+    }
 
-        esperarAusencia("Generando pedido...")
+    @Test
+    fun registraRepartidorYGestionaDespacho() {
+        prepararCatalogos()
 
-        esperarTexto("Pedidos realizados: 1")
+        compose.runOnIdle {
+            aplicacion.repositorio.registrarPedido(1, listOf(1))
 
-        verificarResumen(
-            clientes = 1,
-            pedidos = 1,
-            ultimoCliente = "Ana Perez"
-        )
+            aplicacion.repositorio.actualizarEstadoPedido(
+                1, EstadoPedido.EN_PREPARACION
+            )
+        }
 
-        compose.onNodeWithText(
-            "Pedido registrado."
-        ).assertDoesNotExist()
+        abrir("Repartidores")
 
-        navegar("Pedidos")
+        escribir("Nombre del repartidor", "Luis Soto")
+        escribir("Contacto", "12345678")
+        pulsar("Registrar repartidor")
 
-        compose.onNodeWithText(
-            "Pedido registrado."
-        ).assertDoesNotExist()
+        esperar("Repartidor registrado.")
 
-        // Una operacion posterior debe poder
-        // mostrar normalmente su confirmacion.
+        compose.onNodeWithTag("despacho-1")
+            .performScrollTo().performClick()
 
-        seleccionarPedidoValido()
-        presionarBoton("Registrar pedido")
+        esperar("Despacho actualizado.")
 
-        esperarTexto("Pedido registrado.")
+        compose.runOnIdle {
+            assertEquals(
+                EstadoPedido.EN_CAMINO,
+                aplicacion.repositorio.pedidosRegistrados.value.single().estado
+            )
+        }
 
-        navegar("Inicio")
+        volver()
+    }
+}
 
-        verificarResumen(
-            clientes = 1,
-            pedidos = 2,
-            ultimoCliente = "Ana Perez"
-        )
+@RunWith(AndroidJUnit4::class)
+class ClientesRecreacionTest {
+
+    @get:Rule(order = 0)
+    val aislamiento = object : ExternalResource() {
+
+        override fun before() {
+            InstrumentationRegistry.getInstrumentation()
+                .runOnMainSync {
+                    ApplicationProvider.getApplicationContext<
+                        PizzeriaApplicationPruebas>()
+                        .reiniciarRepositorio()
+                }
+        }
+    }
+
+    @get:Rule(order = 1)
+    val compose = createAndroidComposeRule<ClientesActivity>()
+
+    private fun esperarFormulario() {
+        compose.waitUntil(10000) {
+            try {
+                compose.onAllNodes(
+                    hasSetTextAction() and hasText("Nombre")
+                ).fetchSemanticsNodes().isNotEmpty()
+            } catch (error: IllegalStateException) {
+                if (error.message?.startsWith(
+                    "No compose hierarchies found"
+                ) == true) {
+                    false
+                } else {
+                    throw error
+                }
+            }
+        }
+
+        compose.waitForIdle()
+    }
+
+    @Test
+    fun conservaFormularioAlRecrearActivity() {
+        esperarFormulario()
+
+        compose.onNode(
+            hasSetTextAction() and hasText("Nombre")
+        ).performScrollTo()
+            .performTextReplacement("Carlos Soto")
+
+        Espresso.closeSoftKeyboard()
+
+        compose.onNode(
+            hasSetTextAction() and hasText("Nombre")
+        ).assertTextContains("Carlos Soto")
+
+        compose.activityRule.scenario.recreate()
+
+        esperarFormulario()
+
+        compose.onNode(
+            hasSetTextAction() and hasText("Nombre")
+        ).assertTextContains("Carlos Soto")
     }
 }

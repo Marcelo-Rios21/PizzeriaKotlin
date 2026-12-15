@@ -9,14 +9,11 @@ class RegistroViewModelTest : EntornoViewModelTest() {
 
     private fun crearViewModel(
         repositorio: RepositorioPruebas,
-        procesamiento: ProcesamientoPizzeria =
-            ProcesamientoPizzeria(),
         estadoGuardado: SavedStateHandle =
             SavedStateHandle()
     ): RegistroViewModel = controlar(
         RegistroViewModel(
             repositorio,
-            procesamiento,
             estadoGuardado
         )
     )
@@ -133,27 +130,14 @@ class RegistroViewModelTest : EntornoViewModelTest() {
     }
 
     @Test
-    fun impideRegistrarClienteDuranteProcesamientoCompartido() {
+    fun publicaCatalogoDeClientesInmediatamente() {
         val repositorio = RepositorioPruebas()
-        val procesamiento = ProcesamientoPizzeria()
+        val vm = crearViewModel(repositorio)
 
-        val viewModel = crearViewModel(
-            repositorio,
-            procesamiento
-        )
+        completarCliente(vm)
+        vm.registrarCliente()
 
-        completarCliente(viewModel)
-
-        assertTrue(
-            procesamiento.iniciar("Cargando datos...")
-        )
-
-        viewModel.registrarCliente()
-
-        assertTrue(repositorio.clientes.isEmpty())
-        assertTrue(procesamiento.ocupado)
-
-        procesamiento.finalizar()
+        assertEquals(1, vm.clientesRegistrados.value.size)
+        assertEquals("Ana Perez", vm.clientesRegistrados.value.single().nombre)
     }
-
 }

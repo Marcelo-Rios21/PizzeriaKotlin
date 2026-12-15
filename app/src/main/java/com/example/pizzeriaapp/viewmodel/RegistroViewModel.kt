@@ -17,7 +17,6 @@ data class EstadoCliente(
 
 class RegistroViewModel(
     private val repositorio: RegistroRepositorio,
-    private val procesamiento: ProcesamientoPizzeria,
     private val estadoGuardado: SavedStateHandle
 ) : ViewModel() {
 
@@ -71,10 +70,6 @@ class RegistroViewModel(
     }
 
     fun registrarCliente() {
-        if (procesamiento.ocupado) {
-            return
-        }
-
         val estado = estadoCliente()
 
         try {

@@ -11,14 +11,11 @@ class ConsultaViewModelTest : EntornoViewModelTest() {
 
     private fun crearViewModel(
         repositorio: RepositorioPruebas,
-        procesamiento: ProcesamientoPizzeria =
-            ProcesamientoPizzeria(),
         estadoGuardado: SavedStateHandle =
             SavedStateHandle()
     ): ConsultaViewModel = controlar(
         ConsultaViewModel(
             repositorio,
-            procesamiento,
             estadoGuardado
         )
     )
@@ -160,34 +157,21 @@ class ConsultaViewModelTest : EntornoViewModelTest() {
     }
 
     @Test
-    fun impideRegistrarProductoDuranteProcesamiento() {
+    fun consultaCatalogoReactivoDeProductos() {
         val repositorio = RepositorioPruebas()
-        val procesamiento = ProcesamientoPizzeria()
+        val vm = crearViewModel(repositorio)
 
-        val viewModel = crearViewModel(
-            repositorio,
-            procesamiento
-        )
+        assertTrue(vm.productosRegistrados.value.isEmpty())
 
-        viewModel.cambiarNombre("Pizza Pepperoni")
-        viewModel.cambiarPrecio("12000")
+        vm.cambiarNombre("Pizza Pepperoni")
+        vm.cambiarPrecio("12000")
+        vm.registrarProducto()
 
-        assertTrue(
-            procesamiento.iniciar("Generando pedido...")
-        )
-
-        viewModel.registrarProducto()
-
-        assertTrue(repositorio.productos.isEmpty())
-        assertTrue(procesamiento.ocupado)
+        assertEquals(1, vm.productosRegistrados.value.size)
 
         assertEquals(
             "Pizza Pepperoni",
-            viewModel.producto.value?.nombre
+            vm.productosRegistrados.value.single().nombre
         )
-
-        assertNull(viewModel.producto.value?.mensaje)
-
-        procesamiento.finalizar()
     }
 }
