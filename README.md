@@ -373,3 +373,52 @@ La aplicación proporciona una interfaz básica para gestionar clientes, product
 No implementa un sistema CRUD completo ni funcionalidades avanzadas de administración.
 
 La generación de pedidos utiliza automáticamente el último cliente y producto registrados. La selección independiente de clientes y productos todavía no está implementada.
+
+
+## EFT-01 - Autenticacion y persistencia
+
+### Infraestructura
+
+- Firebase Authentication mediante correo y contrasena.
+- Cloud Firestore con persistencia y sincronizacion entre dispositivos.
+- Firebase BoM 34.7.0, compatible con Kotlin 2.2.10.
+- Arquitectura MVVM y separacion de los modulos app, datos y utilidades.
+- Repositorio Firebase para produccion y repositorio local para pruebas.
+- Operaciones asincronas mediante corrutinas.
+
+### Seguridad
+
+- Perfiles PERSONAL y CLIENTE.
+- Control de acceso en las Activities administrativas.
+- Recuperacion de contrasena mediante correo electronico.
+- Verificacion del perfil autorizado en Firestore.
+- Reglas de seguridad disponibles en firestore.rules.
+- Cache Firestore en memoria para los datos administrativos.
+
+### Persistencia
+
+Colecciones: usuarios, clientes, productos, pedidos, repartidores y contadores.
+
+Los identificadores se generan mediante transacciones. Los pedidos
+conservan una instantanea del cliente y de los productos registrados.
+
+### Configuracion Firebase
+
+1. Registrar la aplicacion com.example.pizzeriaapp.
+2. Configurar google-services.json en el modulo app.
+3. Habilitar Authentication mediante correo y contrasena.
+4. Crear Cloud Firestore y publicar firestore.rules.
+5. Crear las cuentas autorizadas en Authentication.
+6. Crear un documento por UID en la coleccion usuarios,
+   con los campos rol y activo.
+
+No incluir contrasenas reales ni claves privadas en el repositorio.
+
+### Validaciones
+
+- 71 pruebas unitarias aprobadas.
+- Pruebas instrumentales exitosas en telefono y tablet.
+- Inicio de sesion, cierre de sesion y recuperacion validados.
+- Persistencia comprobada tras reiniciar la aplicacion.
+- Sincronizacion en tiempo real entre telefono y tablet comprobada.
+

@@ -25,6 +25,28 @@ import com.example.pizzeriaapp.model.Pedido
 
 class PizzeriaRepositorioLocalTest {
 
+    private suspend fun <T : Throwable> verificarExcepcion(
+        tipo: Class<T>,
+        accion: suspend () -> Unit
+    ): T {
+        try {
+            accion()
+        } catch (error: Throwable) {
+            if (tipo.isInstance(error)) {
+                return tipo.cast(error)
+            }
+
+            throw AssertionError(
+                "Tipo de excepcion inesperado.",
+                error
+            )
+        }
+
+        throw AssertionError(
+            "No se produjo la excepcion esperada."
+        )
+    }
+
     private val fecha = LocalDate.of(2026, 11, 14)
 
     private fun cliente(nombre: String = "Ana") = Cliente(
@@ -43,7 +65,7 @@ class PizzeriaRepositorioLocalTest {
 
     // REP-14
     @Test
-    fun actualizaPedidoDuranteCicloCompleto() {
+    fun actualizaPedidoDuranteCicloCompleto() = runBlocking<Unit> {
         val local = PizzeriaRepositorioLocal()
         val pedidos: PedidoRepositorio = local
 
@@ -101,7 +123,7 @@ class PizzeriaRepositorioLocalTest {
 
         assertEquals(1, local.resumen.value.totalPedidos)
 
-        assertThrows(
+        verificarExcepcion(
             IllegalStateException::class.java
         ) {
             pedidos.actualizarEstadoPedido(
@@ -113,7 +135,7 @@ class PizzeriaRepositorioLocalTest {
 
     // REP-15
     @Test
-    fun cancelaPedidoSinEliminarRegistro() {
+    fun cancelaPedidoSinEliminarRegistro() = runBlocking<Unit> {
         val local = PizzeriaRepositorioLocal()
         val pedidos: PedidoRepositorio = local
 
@@ -136,7 +158,7 @@ class PizzeriaRepositorioLocalTest {
         assertEquals(inicial.id, cancelado.id)
         assertEquals(1, local.resumen.value.totalPedidos)
 
-        assertThrows(
+        verificarExcepcion(
             IllegalStateException::class.java
         ) {
             pedidos.actualizarEstadoPedido(
@@ -145,7 +167,7 @@ class PizzeriaRepositorioLocalTest {
             )
         }
 
-        assertThrows(
+        verificarExcepcion(
             IllegalStateException::class.java
         ) {
             pedidos.cancelarPedido(inicial.id)
@@ -163,7 +185,7 @@ class PizzeriaRepositorioLocalTest {
 
     // REP-16
     @Test
-    fun rechazaEstadoInvalidoYPedidoInexistente() {
+    fun rechazaEstadoInvalidoYPedidoInexistente() = runBlocking<Unit> {
         val local = PizzeriaRepositorioLocal()
         val pedidos: PedidoRepositorio = local
 
@@ -178,7 +200,7 @@ class PizzeriaRepositorioLocalTest {
 
         val resumenAnterior = local.resumen.value
 
-        assertThrows(
+        verificarExcepcion(
             IllegalStateException::class.java
         ) {
             pedidos.actualizarEstadoPedido(
@@ -187,7 +209,7 @@ class PizzeriaRepositorioLocalTest {
             )
         }
 
-        assertThrows(
+        verificarExcepcion(
             IllegalArgumentException::class.java
         ) {
             pedidos.actualizarEstadoPedido(
@@ -214,7 +236,7 @@ class PizzeriaRepositorioLocalTest {
 
     // REP-17
     @Test
-    fun consultaPedidosPorIdYProtegeInstantaneas() {
+    fun consultaPedidosPorIdYProtegeInstantaneas() = runBlocking<Unit> {
         val local = PizzeriaRepositorioLocal()
         val pedidos: PedidoRepositorio = local
 
@@ -246,7 +268,7 @@ class PizzeriaRepositorioLocalTest {
         assertSame(segundo, pedidos.obtenerPedido(2))
         assertEquals(null, pedidos.obtenerPedido(999))
 
-        assertThrows(
+        verificarExcepcion(
             UnsupportedOperationException::class.java
         ) {
             (actual as MutableList<Pedido>).clear()
@@ -361,7 +383,7 @@ class PizzeriaRepositorioLocalTest {
 
     // REP-19
     @Test
-    fun conservaInstantaneaAnteOperacionesInvalidas() {
+    fun conservaInstantaneaAnteOperacionesInvalidas() = runBlocking<Unit> {
         val local = PizzeriaRepositorioLocal()
         val pedidos: PedidoRepositorio = local
 
@@ -374,7 +396,7 @@ class PizzeriaRepositorioLocalTest {
 
         val anterior = pedidos.pedidosRegistrados.value
 
-        assertThrows(
+        verificarExcepcion(
             IllegalArgumentException::class.java
         ) {
             pedidos.registrarPedido(
@@ -387,7 +409,7 @@ class PizzeriaRepositorioLocalTest {
             pedidos.pedidosRegistrados.value
         )
 
-        assertThrows(
+        verificarExcepcion(
             IllegalStateException::class.java
         ) {
             pedidos.actualizarEstadoPedido(
@@ -401,7 +423,7 @@ class PizzeriaRepositorioLocalTest {
             pedidos.pedidosRegistrados.value
         )
 
-        assertThrows(
+        verificarExcepcion(
             IllegalArgumentException::class.java
         ) {
             pedidos.cancelarPedido(999)
@@ -497,7 +519,7 @@ class PizzeriaRepositorioLocalTest {
 
     // REP-01
     @Test
-    fun iniciaConResumenVacio() {
+    fun iniciaConResumenVacio() = runBlocking<Unit> {
         val repositorio: ResumenRepositorio =
             PizzeriaRepositorioLocal()
 
@@ -509,7 +531,7 @@ class PizzeriaRepositorioLocalTest {
 
     // REP-02
     @Test
-    fun comparteDatosEntreLosCuatroContratos() {
+    fun comparteDatosEntreLosCuatroContratos() = runBlocking<Unit> {
         val local = PizzeriaRepositorioLocal()
 
         val resumen: ResumenRepositorio = local
@@ -565,7 +587,7 @@ class PizzeriaRepositorioLocalTest {
 
     // REP-03
     @Test
-    fun registrarProductoNoAlteraElResumen() {
+    fun registrarProductoNoAlteraElResumen() = runBlocking<Unit> {
         val repositorio = PizzeriaRepositorioLocal()
 
         repositorio.registrarCliente(cliente())
@@ -582,14 +604,14 @@ class PizzeriaRepositorioLocalTest {
 
     // REP-04
     @Test
-    fun rechazaPedidoSinClienteSinModificarRegistros() {
+    fun rechazaPedidoSinClienteSinModificarRegistros() = runBlocking<Unit> {
         val repositorio = PizzeriaRepositorioLocal()
 
         repositorio.registrarProducto(producto())
 
         val anterior = repositorio.resumen.value
 
-        val error = assertThrows(
+        val error = verificarExcepcion(
             IllegalArgumentException::class.java
         ) {
             repositorio.registrarPedido(1, listOf(1), fecha = fecha)
@@ -615,14 +637,14 @@ class PizzeriaRepositorioLocalTest {
 
     // REP-05
     @Test
-    fun rechazaPedidoSinProductoSinModificarRegistros() {
+    fun rechazaPedidoSinProductoSinModificarRegistros() = runBlocking<Unit> {
         val repositorio = PizzeriaRepositorioLocal()
 
         repositorio.registrarCliente(cliente())
 
         val anterior = repositorio.resumen.value
 
-        val error = assertThrows(
+        val error = verificarExcepcion(
             IllegalArgumentException::class.java
         ) {
             repositorio.registrarPedido(1, listOf(1), fecha = fecha)
@@ -746,7 +768,7 @@ class PizzeriaRepositorioLocalTest {
 
     // REP-10
     @Test
-    fun registraPedidoConClienteYProductosSeleccionados() {
+    fun registraPedidoConClienteYProductosSeleccionados() = runBlocking<Unit> {
         val local = PizzeriaRepositorioLocal()
         val pedidos: PedidoRepositorio = local
 
@@ -792,7 +814,7 @@ class PizzeriaRepositorioLocalTest {
 
     // REP-11
     @Test
-    fun rechazaPedidoConClienteInexistente() {
+    fun rechazaPedidoConClienteInexistente() = runBlocking<Unit> {
         val local = PizzeriaRepositorioLocal()
 
         local.registrarCliente(cliente())
@@ -800,7 +822,7 @@ class PizzeriaRepositorioLocalTest {
 
         val anterior = local.resumen.value
 
-        assertThrows(IllegalArgumentException::class.java) {
+        verificarExcepcion(IllegalArgumentException::class.java) {
             local.registrarPedido(
                 clienteId = 999,
                 productoIds = listOf(1),
@@ -813,7 +835,7 @@ class PizzeriaRepositorioLocalTest {
 
     // REP-12
     @Test
-    fun rechazaPedidoSinProductosSeleccionados() {
+    fun rechazaPedidoSinProductosSeleccionados() = runBlocking<Unit> {
         val local = PizzeriaRepositorioLocal()
 
         local.registrarCliente(cliente())
@@ -821,7 +843,7 @@ class PizzeriaRepositorioLocalTest {
 
         val anterior = local.resumen.value
 
-        assertThrows(IllegalArgumentException::class.java) {
+        verificarExcepcion(IllegalArgumentException::class.java) {
             local.registrarPedido(
                 clienteId = 1,
                 productoIds = emptyList(),
@@ -834,7 +856,7 @@ class PizzeriaRepositorioLocalTest {
 
     // REP-13
     @Test
-    fun rechazaProductosInexistentesSinCrearPedidoParcial() {
+    fun rechazaProductosInexistentesSinCrearPedidoParcial() = runBlocking<Unit> {
         val local = PizzeriaRepositorioLocal()
 
         local.registrarCliente(cliente())
@@ -842,7 +864,7 @@ class PizzeriaRepositorioLocalTest {
 
         val anterior = local.resumen.value
 
-        assertThrows(IllegalArgumentException::class.java) {
+        verificarExcepcion(IllegalArgumentException::class.java) {
             local.registrarPedido(
                 clienteId = 1,
                 productoIds = listOf(1, 999),
@@ -867,7 +889,7 @@ class PizzeriaRepositorioLocalTest {
 
     // REP-09
     @Test
-    fun publicaCatalogosConIdentificadoresEstables() {
+    fun publicaCatalogosConIdentificadoresEstables() = runBlocking<Unit> {
         val repositorio = PizzeriaRepositorioLocal()
 
         assertEquals(
@@ -919,7 +941,7 @@ class PizzeriaRepositorioLocalTest {
 
     // REP-08
     @Test
-    fun mantieneInstanciasDeRepositorioIndependientes() {
+    fun mantieneInstanciasDeRepositorioIndependientes() = runBlocking<Unit> {
         val primero = PizzeriaRepositorioLocal()
         val segundo = PizzeriaRepositorioLocal()
 

@@ -7,5 +7,5 @@ interface RepartidorRepositorio {
 
     val repartidoresRegistrados: StateFlow<List<Repartidor>>
 
-    fun registrarRepartidor(repartidor: Repartidor)
+    suspend fun registrarRepartidor(repartidor: Repartidor)
 }

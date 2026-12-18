@@ -3,7 +3,7 @@ package com.example.pizzeriaapp.viewmodel
 import androidx.lifecycle.LiveData
 import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.SavedStateHandle
-import androidx.lifecycle.ViewModel
+import kotlinx.coroutines.CancellationException
 import com.example.pizzeriaapp.model.Cliente
 import com.example.pizzeriaapp.repository.RegistroRepositorio
 
@@ -18,7 +18,7 @@ data class EstadoCliente(
 class RegistroViewModel(
     private val repositorio: RegistroRepositorio,
     private val estadoGuardado: SavedStateHandle
-) : ViewModel() {
+) : OperacionViewModel() {
 
     private val _cliente = MutableLiveData(
         EstadoCliente(
@@ -69,7 +69,7 @@ class RegistroViewModel(
         )
     }
 
-    fun registrarCliente() {
+    fun registrarCliente() = ejecutar {
         val estado = estadoCliente()
 
         try {
@@ -87,6 +87,8 @@ class RegistroViewModel(
                     mensaje = "Cliente registrado."
                 )
             )
+        } catch (error: CancellationException) {
+            throw error
         } catch (error: IllegalArgumentException) {
             actualizarCliente(
                 estado.copy(

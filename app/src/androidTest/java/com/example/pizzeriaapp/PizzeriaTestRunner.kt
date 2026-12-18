@@ -7,6 +7,8 @@ import com.example.pizzeriaapp.repository.PizzeriaRepositorioLocal
 
 class PizzeriaApplicationPruebas : PizzeriaApplication() {
 
+    override val autenticacion = AutenticacionPruebas()
+
     private var repositorioPruebas =
         PizzeriaRepositorioLocal()
 
@@ -14,6 +16,7 @@ class PizzeriaApplicationPruebas : PizzeriaApplication() {
         get() = repositorioPruebas
 
     fun reiniciarRepositorio() {
+        autenticacion.autorizarPersonal()
         repositorioPruebas = PizzeriaRepositorioLocal()
     }
 }

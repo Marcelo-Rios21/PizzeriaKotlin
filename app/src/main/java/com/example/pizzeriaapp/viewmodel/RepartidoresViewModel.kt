@@ -3,7 +3,7 @@ package com.example.pizzeriaapp.viewmodel
 import androidx.lifecycle.LiveData
 import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.SavedStateHandle
-import androidx.lifecycle.ViewModel
+import kotlinx.coroutines.CancellationException
 import com.example.pizzeriaapp.model.Repartidor
 import com.example.pizzeriaapp.model.EstadoPedido
 import com.example.pizzeriaapp.repository.RepartidorRepositorio
@@ -19,7 +19,7 @@ class RepartidoresViewModel(
     private val repositorio: RepartidorRepositorio,
     private val pedidos: PedidoRepositorio,
     private val guardado: SavedStateHandle
-) : ViewModel() {
+) : OperacionViewModel() {
 
     val repartidoresRegistrados = repositorio.repartidoresRegistrados
     val pedidosRegistrados = pedidos.pedidosRegistrados
@@ -49,7 +49,7 @@ class RepartidoresViewModel(
         actualizar(actual().copy(contacto = valor))
     }
 
-    fun registrarRepartidor() {
+    fun registrarRepartidor() = ejecutar {
         try {
             repositorio.registrarRepartidor(
                 Repartidor(
@@ -61,6 +61,8 @@ class RepartidoresViewModel(
             actualizar(
                 EstadoRepartidor(mensaje = "Repartidor registrado.")
             )
+        } catch (error: CancellationException) {
+            throw error
         } catch (error: Exception) {
             actualizar(actual().copy(
                 mensaje = error.message ?: "No se pudo registrar."
@@ -68,7 +70,7 @@ class RepartidoresViewModel(
         }
     }
 
-    fun actualizarDespacho(id: Int, destino: EstadoPedido) {
+    fun actualizarDespacho(id: Int, destino: EstadoPedido) = ejecutar {
         try {
             require(
                 destino == EstadoPedido.EN_CAMINO ||
@@ -82,6 +84,8 @@ class RepartidoresViewModel(
             actualizar(actual().copy(
                 mensaje = "Despacho actualizado."
             ))
+        } catch (error: CancellationException) {
+            throw error
         } catch (error: Exception) {
             actualizar(actual().copy(
                 mensaje = error.message ?: "No se pudo actualizar."

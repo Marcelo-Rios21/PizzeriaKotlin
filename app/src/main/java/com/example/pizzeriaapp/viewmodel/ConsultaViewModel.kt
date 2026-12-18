@@ -3,7 +3,7 @@ package com.example.pizzeriaapp.viewmodel
 import androidx.lifecycle.LiveData
 import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.SavedStateHandle
-import androidx.lifecycle.ViewModel
+import kotlinx.coroutines.CancellationException
 import com.example.pizzeriaapp.model.Producto
 import com.example.pizzeriaapp.repository.ProductoRepositorio
 
@@ -16,7 +16,7 @@ data class EstadoProducto(
 class ConsultaViewModel(
     private val repositorio: ProductoRepositorio,
     private val estadoGuardado: SavedStateHandle
-) : ViewModel() {
+) : OperacionViewModel() {
 
     private val _producto = MutableLiveData(
         EstadoProducto(
@@ -51,7 +51,7 @@ class ConsultaViewModel(
         )
     }
 
-    fun registrarProducto() {
+    fun registrarProducto() = ejecutar {
         val estado = estadoProducto()
 
         if (estado.nombre.isBlank()) {
@@ -60,7 +60,7 @@ class ConsultaViewModel(
                     mensaje = "Ingresa el nombre del producto."
                 )
             )
-            return
+            return@ejecutar
         }
 
         val precio = estado.precio.trim()
@@ -73,7 +73,7 @@ class ConsultaViewModel(
                     mensaje = "Ingresa un precio numerico valido."
                 )
             )
-            return
+            return@ejecutar
         }
 
         try {
@@ -90,6 +90,8 @@ class ConsultaViewModel(
                     mensaje = "Producto registrado."
                 )
             )
+        } catch (error: CancellationException) {
+            throw error
         } catch (error: IllegalArgumentException) {
             actualizarProducto(
                 estado.copy(

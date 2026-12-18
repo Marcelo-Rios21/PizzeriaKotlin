@@ -1,0 +1,108 @@
+rules_version = '2';
+
+service cloud.firestore {
+    match /databases/{database}/documents {
+
+        function esPersonal() {
+            return request.auth != null
+                && get(/databases/$(database)/documents/usuarios/$(request.auth.uid)).data.rol == 'PERSONAL'
+                && get(/databases/$(database)/documents/usuarios/$(request.auth.uid)).data.activo == true;
+        }
+
+        function identificadorValido() {
+            return request.resource.data.id is int
+                && request.resource.data.id > 0;
+        }
+
+        match /usuarios/{uid} {
+            allow get: if request.auth != null
+                && request.auth.uid == uid;
+
+            allow list, create, update, delete: if false;
+        }
+
+        match /clientes/{id} {
+            allow read: if esPersonal();
+            allow create: if esPersonal()
+                && identificadorValido();
+            allow update, delete: if false;
+        }
+
+        match /productos/{id} {
+            allow read: if esPersonal();
+            allow create: if esPersonal()
+                && identificadorValido();
+            allow update, delete: if false;
+        }
+
+        match /repartidores/{id} {
+            allow read: if esPersonal();
+            allow create: if esPersonal()
+                && identificadorValido();
+            allow update, delete: if false;
+        }
+
+        match /pedidos/{id} {
+
+            allow read: if esPersonal();
+
+            allow create: if esPersonal()
+                && identificadorValido()
+                && request.resource.data.estado == 'PENDIENTE';
+
+            allow update: if esPersonal()
+                && request.resource.data.diff(resource.data)
+                    .affectedKeys().hasOnly(['estado'])
+                && (
+                    (resource.data.estado == 'PENDIENTE'
+                        && request.resource.data.estado in [
+                            'EN_PREPARACION', 'CANCELADO'
+                        ])
+                    ||
+                    (resource.data.estado == 'EN_PREPARACION'
+                        && request.resource.data.estado in [
+                            'EN_CAMINO', 'CANCELADO'
+                        ])
+                    ||
+                    (resource.data.estado == 'EN_CAMINO'
+                        && request.resource.data.estado == 'ENTREGADO')
+                );
+
+            allow delete: if false;
+        }
+
+        match /contadores/{entidad} {
+
+            allow read: if esPersonal()
+                && entidad in [
+                    'clientes', 'productos',
+                    'pedidos', 'repartidores'
+                ];
+
+            allow create: if esPersonal()
+                && entidad in [
+                    'clientes', 'productos',
+                    'pedidos', 'repartidores'
+                ]
+                && request.resource.data.keys()
+                    .hasOnly(['ultimoId'])
+                && request.resource.data.ultimoId == 1;
+
+            allow update: if esPersonal()
+                && entidad in [
+                    'clientes', 'productos',
+                    'pedidos', 'repartidores'
+                ]
+                && request.resource.data.keys()
+                    .hasOnly(['ultimoId'])
+                && request.resource.data.ultimoId
+                    == resource.data.ultimoId + 1;
+
+            allow delete: if false;
+        }
+
+        match /{document=**} {
+            allow read, write: if false;
+        }
+    }
+}

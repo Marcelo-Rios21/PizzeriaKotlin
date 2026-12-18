@@ -7,6 +7,6 @@ interface RegistroRepositorio {
 
     val clientesRegistrados: StateFlow<List<Cliente>>
 
-    fun registrarCliente(cliente: Cliente)
+    suspend fun registrarCliente(cliente: Cliente)
 
 }

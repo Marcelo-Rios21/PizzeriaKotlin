@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "762424702693",
+    "project_id": "pizzeriakotlin-eft",
+    "storage_bucket": "pizzeriakotlin-eft.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:762424702693:android:ef130f3bdaed6e79b1060c",
+        "android_client_info": {
+          "package_name": "com.example.pizzeriaapp"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBdF_PPVwz5ZvZ66m3DPmonPiIJNbYokig"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

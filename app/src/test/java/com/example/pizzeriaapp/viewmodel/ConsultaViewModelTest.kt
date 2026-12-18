@@ -33,6 +33,7 @@ class ConsultaViewModelTest : EntornoViewModelTest() {
         viewModel.cambiarNombre(" Pizza Pepperoni ")
         viewModel.cambiarPrecio("12000,50")
         viewModel.registrarProducto()
+        dispatcher.scheduler.runCurrent()
 
         assertEquals(1, repositorio.productos.size)
 
@@ -57,6 +58,7 @@ class ConsultaViewModelTest : EntornoViewModelTest() {
 
         viewModel.cambiarPrecio("12000")
         viewModel.registrarProducto()
+        dispatcher.scheduler.runCurrent()
 
         assertTrue(repositorio.productos.isEmpty())
 
@@ -79,6 +81,7 @@ class ConsultaViewModelTest : EntornoViewModelTest() {
         viewModel.cambiarNombre("Pizza Pepperoni")
         viewModel.cambiarPrecio("abc")
         viewModel.registrarProducto()
+        dispatcher.scheduler.runCurrent()
 
         assertTrue(repositorio.productos.isEmpty())
 
@@ -102,6 +105,7 @@ class ConsultaViewModelTest : EntornoViewModelTest() {
         for (precio in listOf("-500", "NaN", "Infinity")) {
             viewModel.cambiarPrecio(precio)
             viewModel.registrarProducto()
+            dispatcher.scheduler.runCurrent()
 
             assertTrue(repositorio.productos.isEmpty())
 
@@ -130,6 +134,7 @@ class ConsultaViewModelTest : EntornoViewModelTest() {
         primero.cambiarNombre("Pizza Vegetariana")
         primero.cambiarPrecio("abc")
         primero.registrarProducto()
+        dispatcher.scheduler.runCurrent()
 
         assertNotNull(primero.producto.value?.mensaje)
 
@@ -166,6 +171,7 @@ class ConsultaViewModelTest : EntornoViewModelTest() {
         vm.cambiarNombre("Pizza Pepperoni")
         vm.cambiarPrecio("12000")
         vm.registrarProducto()
+        dispatcher.scheduler.runCurrent()
 
         assertEquals(1, vm.productosRegistrados.value.size)
 

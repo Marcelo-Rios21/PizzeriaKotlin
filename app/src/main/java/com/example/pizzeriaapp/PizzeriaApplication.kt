@@ -1,11 +1,18 @@
 package com.example.pizzeriaapp
 
 import android.app.Application
-import com.example.pizzeriaapp.repository.PizzeriaRepositorioLocal
+import com.example.pizzeriaapp.repository.PizzeriaRepositorio
+import com.example.pizzeriaapp.repository.PizzeriaRepositorioFirebase
+import com.example.pizzeriaapp.repository.AutenticacionRepositorio
+import com.example.pizzeriaapp.repository.AutenticacionFirebaseRepositorio
 
 open class PizzeriaApplication : Application() {
 
-    open val repositorio: PizzeriaRepositorioLocal by lazy {
-        PizzeriaRepositorioLocal()
+    open val autenticacion: AutenticacionRepositorio by lazy {
+        AutenticacionFirebaseRepositorio()
+    }
+
+    open val repositorio: PizzeriaRepositorio by lazy {
+        PizzeriaRepositorioFirebase(autenticacion)
     }
 }

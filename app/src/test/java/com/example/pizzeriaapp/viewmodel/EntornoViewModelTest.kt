@@ -116,7 +116,7 @@ internal class RepositorioPruebas :
         estadoResumen.value = valor
     }
 
-    override fun registrarCliente(cliente: Cliente) {
+    override suspend fun registrarCliente(cliente: Cliente) {
         clientes.add(
             Cliente(
                 nombre = cliente.nombre,
@@ -129,7 +129,7 @@ internal class RepositorioPruebas :
         estadoClientes.value = clientes.toList()
     }
 
-    override fun registrarProducto(producto: Producto) {
+    override suspend fun registrarProducto(producto: Producto) {
         productos.add(
             Producto(
                 nombre = producto.nombre,
@@ -142,7 +142,7 @@ internal class RepositorioPruebas :
         estadoProductos.value = productos.toList()
     }
 
-    override fun actualizarEstadoPedido(
+    override suspend fun actualizarEstadoPedido(
         pedidoId: Int,
         nuevoEstado: EstadoPedido
     ): Pedido {
@@ -163,7 +163,7 @@ internal class RepositorioPruebas :
         return actualizado
     }
 
-    override fun registrarPedido(
+    override suspend fun registrarPedido(
         clienteId: Int,
         productoIds: List<Int>,
         notas: String?,

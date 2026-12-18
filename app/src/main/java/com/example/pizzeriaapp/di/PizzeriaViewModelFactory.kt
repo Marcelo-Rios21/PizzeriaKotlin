@@ -4,11 +4,11 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.CreationExtras
-import com.example.pizzeriaapp.repository.PizzeriaRepositorioLocal
+import com.example.pizzeriaapp.repository.PizzeriaRepositorio
 import com.example.pizzeriaapp.viewmodel.*
 
 class PizzeriaViewModelFactory(
-    private val repositorio: PizzeriaRepositorioLocal
+    private val repositorio: PizzeriaRepositorio
 ) : ViewModelProvider.Factory {
 
     @Suppress("UNCHECKED_CAST")

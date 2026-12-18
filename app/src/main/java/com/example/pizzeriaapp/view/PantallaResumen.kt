@@ -17,7 +17,8 @@ fun PantallaResumen(
     onClientes: () -> Unit,
     onProductos: () -> Unit,
     onPedidos: () -> Unit,
-    onRepartidores: () -> Unit
+    onRepartidores: () -> Unit,
+    onCerrarSesion: (() -> Unit)? = null
 ) {
     ContenidoPantalla {
         Column(
@@ -76,6 +77,15 @@ fun PantallaResumen(
 
         FilledTonalButton(onRepartidores, Modifier.fillMaxWidth()) {
             Text("Repartidores")
+        }
+
+        if (onCerrarSesion != null) {
+            OutlinedButton(
+                onClick = onCerrarSesion,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Cerrar sesion")
+            }
         }
     }
 }

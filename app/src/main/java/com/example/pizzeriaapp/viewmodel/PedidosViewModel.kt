@@ -3,7 +3,7 @@ package com.example.pizzeriaapp.viewmodel
 import androidx.lifecycle.LiveData
 import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.SavedStateHandle
-import androidx.lifecycle.ViewModel
+import kotlinx.coroutines.CancellationException
 import com.example.pizzeriaapp.model.Cliente
 import com.example.pizzeriaapp.model.Producto
 import com.example.pizzeriaapp.model.EstadoPedido
@@ -39,7 +39,7 @@ class PedidosViewModel(
     productoRepositorio: ProductoRepositorio,
     private val pedidoRepositorio: PedidoRepositorio,
     private val estadoGuardado: SavedStateHandle
-) : ViewModel() {
+) : OperacionViewModel() {
 
     val clientesRegistrados = repositorio.clientesRegistrados
     val productosRegistrados = productoRepositorio.productosRegistrados
@@ -97,7 +97,7 @@ class PedidosViewModel(
         actualizarSeleccion(estado().copy(notas = valor))
     }
 
-    fun registrarPedido() {
+    fun registrarPedido() = ejecutar {
         val seleccion = estado()
 
         val error = validarSeleccionPedido(
@@ -108,7 +108,7 @@ class PedidosViewModel(
 
         if (error != null) {
             _mensajePedido.value = error
-            return
+            return@ejecutar
         }
 
         try {
@@ -121,6 +121,8 @@ class PedidosViewModel(
             actualizarSeleccion(EstadoSeleccionPedido())
             _mensajePedido.value = "Pedido registrado."
 
+        } catch (error: CancellationException) {
+            throw error
         } catch (error: IllegalArgumentException) {
             _mensajePedido.value =
                 error.message ?: "Seleccion de pedido invalida."
@@ -135,20 +137,24 @@ class PedidosViewModel(
         }
     }
 
-    fun actualizarEstado(id: Int, nuevoEstado: EstadoPedido) {
+    fun actualizarEstado(id: Int, nuevoEstado: EstadoPedido) = ejecutar {
         try {
             pedidoRepositorio.actualizarEstadoPedido(id, nuevoEstado)
             _mensajePedido.value = "Estado actualizado."
+        } catch (error: CancellationException) {
+            throw error
         } catch (error: Exception) {
             _mensajePedido.value =
                 error.message ?: "No se pudo actualizar el pedido."
         }
     }
 
-    fun cancelarPedido(id: Int) {
+    fun cancelarPedido(id: Int) = ejecutar {
         try {
             pedidoRepositorio.cancelarPedido(id)
             _mensajePedido.value = "Pedido cancelado."
+        } catch (error: CancellationException) {
+            throw error
         } catch (error: Exception) {
             _mensajePedido.value =
                 error.message ?: "No se pudo cancelar el pedido."

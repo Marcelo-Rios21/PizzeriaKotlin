@@ -11,12 +11,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-class PizzeriaRepositorioLocal :
-    ResumenRepositorio,
-    RegistroRepositorio,
-    ProductoRepositorio,
-    PedidoRepositorio,
-    RepartidorRepositorio {
+class PizzeriaRepositorioLocal : PizzeriaRepositorio {
+
+    override val estadoDatos =
+        MutableStateFlow(EstadoDatos.DISPONIBLE).asStateFlow()
 
     private val registro = RegistroPizzeria()
     private val bloqueo = Any()
@@ -28,7 +26,7 @@ class PizzeriaRepositorioLocal :
     override val repartidoresRegistrados =
         _repartidores.asStateFlow()
 
-    override fun registrarRepartidor(
+    override suspend fun registrarRepartidor(
         repartidor: com.example.pizzeriaapp.model.Repartidor
     ) {
         synchronized(bloqueo) {
@@ -72,7 +70,7 @@ class PizzeriaRepositorioLocal :
     override val productosRegistrados: StateFlow<List<Producto>> =
         _productos.asStateFlow()
 
-    override fun registrarCliente(cliente: Cliente) {
+    override suspend fun registrarCliente(cliente: Cliente) {
         synchronized(bloqueo) {
             registro.registrarCliente(cliente)
             _clientes.value = registro.listarClientes()
@@ -80,14 +78,14 @@ class PizzeriaRepositorioLocal :
         }
     }
 
-    override fun registrarProducto(producto: Producto) {
+    override suspend fun registrarProducto(producto: Producto) {
         synchronized(bloqueo) {
             registro.registrarProducto(producto)
             _productos.value = registro.listarProductos()
         }
     }
 
-    override fun registrarPedido(
+    override suspend fun registrarPedido(
         clienteId: Int,
         productoIds: List<Int>,
         notas: String?,
@@ -107,7 +105,7 @@ class PizzeriaRepositorioLocal :
         }
     }
 
-    override fun actualizarEstadoPedido(
+    override suspend fun actualizarEstadoPedido(
         pedidoId: Int,
         nuevoEstado: EstadoPedido
     ): Pedido = synchronized(bloqueo) {

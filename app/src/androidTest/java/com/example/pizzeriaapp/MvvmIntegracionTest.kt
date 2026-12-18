@@ -15,6 +15,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import kotlinx.coroutines.runBlocking
 import org.junit.rules.ExternalResource
 import org.junit.runner.RunWith
 
@@ -144,13 +145,15 @@ class MvvmIntegracionTest {
 
     private fun prepararCatalogos() {
         compose.runOnIdle {
-            aplicacion.repositorio.registrarCliente(
-                Cliente("Ana Perez", "Calle 1", "123456", "ana@ejemplo.cl")
-            )
+            runBlocking {
+                aplicacion.repositorio.registrarCliente(
+                    Cliente("Ana Perez", "Calle 1", "123456", "ana@ejemplo.cl")
+                )
 
-            aplicacion.repositorio.registrarProducto(
-                Producto("Pizza Pepperoni", 12000.0, emptyMap())
-            )
+                aplicacion.repositorio.registrarProducto(
+                    Producto("Pizza Pepperoni", 12000.0, emptyMap())
+                )
+            }
         }
     }
 
@@ -224,13 +227,15 @@ class MvvmIntegracionTest {
         elementoPedido("confirmar-pedido").assertIsNotEnabled()
 
         compose.runOnIdle {
-            aplicacion.repositorio.registrarCliente(
-                Cliente("Ana", "Calle 1", "1234", "ana@ejemplo.cl")
-            )
+            runBlocking {
+                aplicacion.repositorio.registrarCliente(
+                    Cliente("Ana", "Calle 1", "1234", "ana@ejemplo.cl")
+                )
 
-            aplicacion.repositorio.registrarProducto(
-                Producto("Pizza", 12000.0, emptyMap())
-            )
+                aplicacion.repositorio.registrarProducto(
+                    Producto("Pizza", 12000.0, emptyMap())
+                )
+            }
         }
 
         elementoPedido("confirmar-pedido").assertIsNotEnabled()
@@ -264,14 +269,16 @@ class MvvmIntegracionTest {
         registroCliente()
 
         compose.runOnIdle {
-            assertEquals(
-                1,
-                aplicacion.repositorio.clientesRegistrados.value.size
-            )
+            runBlocking {
+                assertEquals(
+                    1,
+                    aplicacion.repositorio.clientesRegistrados.value.size
+                )
 
-            aplicacion.repositorio.registrarCliente(
-                Cliente("Luis", "Calle 2", "123456", "luis@ejemplo.cl")
-            )
+                aplicacion.repositorio.registrarCliente(
+                    Cliente("Luis", "Calle 2", "123456", "luis@ejemplo.cl")
+                )
+            }
         }
 
         esperar("Clientes registrados: 2")
@@ -317,11 +324,13 @@ class MvvmIntegracionTest {
         prepararCatalogos()
 
         compose.runOnIdle {
-            aplicacion.repositorio.registrarPedido(1, listOf(1))
+            runBlocking {
+                aplicacion.repositorio.registrarPedido(1, listOf(1))
 
-            aplicacion.repositorio.actualizarEstadoPedido(
-                1, EstadoPedido.EN_PREPARACION
-            )
+                aplicacion.repositorio.actualizarEstadoPedido(
+                    1, EstadoPedido.EN_PREPARACION
+                )
+            }
         }
 
         abrir("Repartidores")

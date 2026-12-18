@@ -39,6 +39,7 @@ class RegistroViewModelTest : EntornoViewModelTest() {
 
         completarCliente(viewModel)
         viewModel.registrarCliente()
+        dispatcher.scheduler.runCurrent()
 
         assertEquals(1, repositorio.clientes.size)
 
@@ -67,6 +68,7 @@ class RegistroViewModelTest : EntornoViewModelTest() {
 
         viewModel.cambiarNombre("Ana Perez")
         viewModel.registrarCliente()
+        dispatcher.scheduler.runCurrent()
 
         assertTrue(repositorio.clientes.isEmpty())
 
@@ -116,6 +118,7 @@ class RegistroViewModelTest : EntornoViewModelTest() {
 
         viewModel.cambiarNombre("Carlos Soto")
         viewModel.registrarCliente()
+        dispatcher.scheduler.runCurrent()
 
         val antes = requireNotNull(viewModel.cliente.value)
 
@@ -136,6 +139,7 @@ class RegistroViewModelTest : EntornoViewModelTest() {
 
         completarCliente(vm)
         vm.registrarCliente()
+        dispatcher.scheduler.runCurrent()
 
         assertEquals(1, vm.clientesRegistrados.value.size)
         assertEquals("Ana Perez", vm.clientesRegistrados.value.single().nombre)

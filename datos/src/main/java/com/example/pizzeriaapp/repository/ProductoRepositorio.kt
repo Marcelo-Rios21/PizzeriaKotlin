@@ -7,5 +7,5 @@ interface ProductoRepositorio {
 
     val productosRegistrados: StateFlow<List<Producto>>
 
-    fun registrarProducto(producto: Producto)
+    suspend fun registrarProducto(producto: Producto)
 }

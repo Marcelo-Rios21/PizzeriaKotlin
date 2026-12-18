@@ -30,7 +30,7 @@ class PedidosViewModelTest : EntornoViewModelTest() {
         )
     )
 
-    private fun prepararCatalogos(
+    private suspend fun prepararCatalogos(
         repositorio: RepositorioPruebas
     ) {
         if (repositorio.clientes.isEmpty()) {
@@ -51,7 +51,7 @@ class PedidosViewModelTest : EntornoViewModelTest() {
         }
     }
 
-    private fun seleccionarPedido(
+    private suspend fun seleccionarPedido(
         viewModel: PedidosViewModel,
         repositorio: RepositorioPruebas
     ) {
@@ -90,6 +90,7 @@ class PedidosViewModelTest : EntornoViewModelTest() {
             viewModel.cambiarNotas("Sin cebolla")
 
             viewModel.registrarPedido()
+            dispatcher.scheduler.runCurrent()
 
 
 
@@ -109,13 +110,14 @@ class PedidosViewModelTest : EntornoViewModelTest() {
         }
 
     @Test
-    fun rechazaPedidoSinSeleccionExplicita() {
+    fun rechazaPedidoSinSeleccionExplicita() = runTest {
         val repositorio = RepositorioPruebas()
         prepararCatalogos(repositorio)
 
         val viewModel = crearViewModel(repositorio)
 
         viewModel.registrarPedido()
+        dispatcher.scheduler.runCurrent()
 
         assertEquals(
             "Selecciona un cliente.",
@@ -124,6 +126,7 @@ class PedidosViewModelTest : EntornoViewModelTest() {
 
         viewModel.seleccionarCliente(1)
         viewModel.registrarPedido()
+        dispatcher.scheduler.runCurrent()
 
         assertEquals(
             "Selecciona al menos un producto.",
@@ -135,7 +138,7 @@ class PedidosViewModelTest : EntornoViewModelTest() {
     }
 
     @Test
-    fun recuperaSeleccionPedidoDesdeEstadoGuardado() {
+    fun recuperaSeleccionPedidoDesdeEstadoGuardado() = runTest {
         val repositorio = RepositorioPruebas()
         prepararCatalogos(repositorio)
 
@@ -168,24 +171,26 @@ class PedidosViewModelTest : EntornoViewModelTest() {
     }
 
     @Test
-    fun registraPedidoInmediatamenteYEvitaDuplicados() {
+    fun registraPedidoInmediatamenteYEvitaDuplicados() = runTest {
         val repositorio = RepositorioPruebas()
         val vm = crearViewModel(repositorio)
 
         seleccionarPedido(vm, repositorio)
         vm.registrarPedido()
+        dispatcher.scheduler.runCurrent()
 
         assertEquals("Pedido registrado.", vm.mensajePedido.value)
         assertEquals(1, vm.pedidosRegistrados.value.size)
 
         vm.registrarPedido()
+        dispatcher.scheduler.runCurrent()
 
         assertEquals(1, repositorio.solicitudesPedido)
         assertEquals(1, vm.pedidosRegistrados.value.size)
     }
 
     @Test
-    fun informaErrorDeNegocioYConservaSeleccion() {
+    fun informaErrorDeNegocioYConservaSeleccion() = runTest {
         val repositorio = RepositorioPruebas()
         val vm = crearViewModel(repositorio)
 
@@ -196,6 +201,7 @@ class PedidosViewModelTest : EntornoViewModelTest() {
             IllegalStateException("Error de negocio.")
 
         vm.registrarPedido()
+        dispatcher.scheduler.runCurrent()
 
         assertEquals("Error de negocio.", vm.mensajePedido.value)
         assertEquals(seleccion, vm.seleccionPedido.value)
@@ -203,12 +209,13 @@ class PedidosViewModelTest : EntornoViewModelTest() {
     }
 
     @Test
-    fun limpiaMensajeSinEliminarPedido() {
+    fun limpiaMensajeSinEliminarPedido() = runTest {
         val repositorio = RepositorioPruebas()
         val vm = crearViewModel(repositorio)
 
         seleccionarPedido(vm, repositorio)
         vm.registrarPedido()
+        dispatcher.scheduler.runCurrent()
         vm.limpiarMensajePedido()
 
         assertNull(vm.mensajePedido.value)
@@ -216,7 +223,7 @@ class PedidosViewModelTest : EntornoViewModelTest() {
     }
 
     @Test
-    fun controlaErrorInesperadoYPermiteReintentar() {
+    fun controlaErrorInesperadoYPermiteReintentar() = runTest {
         val repositorio = RepositorioPruebas()
         val vm = crearViewModel(repositorio)
 
@@ -224,6 +231,7 @@ class PedidosViewModelTest : EntornoViewModelTest() {
 
         repositorio.errorPedido = RuntimeException("Error simulado")
         vm.registrarPedido()
+        dispatcher.scheduler.runCurrent()
 
         assertEquals(
             "No se pudo completar la operacion.",
@@ -232,20 +240,23 @@ class PedidosViewModelTest : EntornoViewModelTest() {
 
         repositorio.errorPedido = null
         vm.registrarPedido()
+        dispatcher.scheduler.runCurrent()
 
         assertEquals("Pedido registrado.", vm.mensajePedido.value)
         assertEquals(1, vm.pedidosRegistrados.value.size)
     }
 
     @Test
-    fun actualizaEstadoYConservaPedidosCancelados() {
+    fun actualizaEstadoYConservaPedidosCancelados() = runTest {
         val repositorio = RepositorioPruebas()
         val vm = crearViewModel(repositorio)
 
         seleccionarPedido(vm, repositorio)
         vm.registrarPedido()
+        dispatcher.scheduler.runCurrent()
 
         vm.actualizarEstado(1, EstadoPedido.EN_PREPARACION)
+        dispatcher.scheduler.runCurrent()
 
         assertEquals(
             EstadoPedido.EN_PREPARACION,
@@ -253,6 +264,7 @@ class PedidosViewModelTest : EntornoViewModelTest() {
         )
 
         vm.cancelarPedido(1)
+        dispatcher.scheduler.runCurrent()
 
         assertEquals(
             EstadoPedido.CANCELADO,
@@ -260,6 +272,7 @@ class PedidosViewModelTest : EntornoViewModelTest() {
         )
 
         vm.actualizarEstado(1, EstadoPedido.ENTREGADO)
+        dispatcher.scheduler.runCurrent()
 
         assertEquals(
             EstadoPedido.CANCELADO,
@@ -268,7 +281,7 @@ class PedidosViewModelTest : EntornoViewModelTest() {
     }
 
     @Test
-    fun rechazaIdentificadoresInexistentes() {
+    fun rechazaIdentificadoresInexistentes() = runTest {
         val repositorio = RepositorioPruebas()
         prepararCatalogos(repositorio)
 
@@ -277,12 +290,14 @@ class PedidosViewModelTest : EntornoViewModelTest() {
         vm.seleccionarCliente(999)
         vm.agregarProducto(1)
         vm.registrarPedido()
+        dispatcher.scheduler.runCurrent()
 
         assertEquals(0, repositorio.solicitudesPedido)
 
         vm.seleccionarCliente(1)
         vm.agregarProducto(999)
         vm.registrarPedido()
+        dispatcher.scheduler.runCurrent()
 
         assertEquals(0, repositorio.solicitudesPedido)
     }

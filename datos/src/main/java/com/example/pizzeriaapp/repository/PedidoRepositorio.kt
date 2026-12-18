@@ -14,19 +14,19 @@ interface PedidoRepositorio {
             it.id == pedidoId
         }
 
-    fun registrarPedido(
+    suspend fun registrarPedido(
         clienteId: Int,
         productoIds: List<Int>,
         notas: String? = null,
         fecha: LocalDate = LocalDate.now()
     ): Pedido
 
-    fun actualizarEstadoPedido(
+    suspend fun actualizarEstadoPedido(
         pedidoId: Int,
         nuevoEstado: EstadoPedido
     ): Pedido
 
-    fun cancelarPedido(pedidoId: Int): Pedido =
+    suspend fun cancelarPedido(pedidoId: Int): Pedido =
         actualizarEstadoPedido(
             pedidoId,
             EstadoPedido.CANCELADO

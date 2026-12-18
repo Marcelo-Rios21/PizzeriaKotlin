@@ -8,11 +8,12 @@ import com.example.pizzeriaapp.repository.PizzeriaRepositorioLocal
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlinx.coroutines.test.runTest
 
 class RepartidoresViewModelTest : EntornoViewModelTest() {
 
     @Test
-    fun registraYConsultaRepartidores() {
+    fun registraYConsultaRepartidores() = runTest {
         val repo = PizzeriaRepositorioLocal()
         val vm = RepartidoresViewModel(
             repo, repo, SavedStateHandle()
@@ -21,6 +22,7 @@ class RepartidoresViewModelTest : EntornoViewModelTest() {
         vm.cambiarNombre("Luis Soto")
         vm.cambiarContacto("12345678")
         vm.registrarRepartidor()
+        dispatcher.scheduler.runCurrent()
 
         assertEquals(
             "Luis Soto",
@@ -31,7 +33,7 @@ class RepartidoresViewModelTest : EntornoViewModelTest() {
     }
 
     @Test
-    fun rechazaRepartidorIncompleto() {
+    fun rechazaRepartidorIncompleto() = runTest {
         val repo = PizzeriaRepositorioLocal()
         val vm = RepartidoresViewModel(
             repo, repo, SavedStateHandle()
@@ -39,12 +41,13 @@ class RepartidoresViewModelTest : EntornoViewModelTest() {
 
         vm.cambiarNombre("Luis")
         vm.registrarRepartidor()
+        dispatcher.scheduler.runCurrent()
 
         assertTrue(vm.repartidoresRegistrados.value.isEmpty())
     }
 
     @Test
-    fun actualizaDespachosDesdeRepositorioCompartido() {
+    fun actualizaDespachosDesdeRepositorioCompartido() = runTest {
         val repo = PizzeriaRepositorioLocal()
 
         repo.registrarCliente(
@@ -67,6 +70,7 @@ class RepartidoresViewModelTest : EntornoViewModelTest() {
         )
 
         vm.actualizarDespacho(pedido.id, EstadoPedido.EN_CAMINO)
+        dispatcher.scheduler.runCurrent()
 
         assertEquals(
             EstadoPedido.EN_CAMINO,
@@ -74,6 +78,7 @@ class RepartidoresViewModelTest : EntornoViewModelTest() {
         )
 
         vm.actualizarDespacho(pedido.id, EstadoPedido.ENTREGADO)
+        dispatcher.scheduler.runCurrent()
 
         assertEquals(
             EstadoPedido.ENTREGADO,
