@@ -44,6 +44,10 @@ class ClientesActivity : ActivityPersonal() {
                         onDireccionChange = vm::cambiarDireccion,
                         onTelefonoChange = vm::cambiarTelefono,
                         onCorreoChange = vm::cambiarCorreo,
+                        onPreferenciasChange = vm::cambiarPreferencias,
+                        onEditar = vm::editarCliente,
+                        onEliminar = vm::eliminarCliente,
+                        onCancelarEdicion = vm::cancelarEdicion,
                         onRegistrar = vm::registrarCliente
                     )
                 }

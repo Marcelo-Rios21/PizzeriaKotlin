@@ -45,7 +45,8 @@ internal object MapeadorFirestore {
         "nombre" to cliente.nombre,
         "direccion" to cliente.direccion,
         "telefono" to cliente.telefono,
-        "correo" to cliente.correo
+        "correo" to cliente.correo,
+        "preferenciasCompra" to cliente.preferenciasCompra
     )
 
     fun cliente(datos: Map<String, Any?>): Cliente =
@@ -54,6 +55,7 @@ internal object MapeadorFirestore {
             direccion = datos.texto("direccion"),
             telefono = datos.texto("telefono"),
             correo = datos.texto("correo"),
+            preferenciasCompra = datos["preferenciasCompra"] as? String ?: "",
             id = datos.entero("id")
         )
 
@@ -65,7 +67,8 @@ internal object MapeadorFirestore {
         "nombre" to producto.nombre,
         "precio" to producto.precio,
         "ingredientes" to producto.ingredientes,
-        "categoria" to producto.categoria
+        "categoria" to producto.categoria,
+        "tamano" to producto.tamano
     )
 
     fun producto(datos: Map<String, Any?>): Producto =
@@ -80,6 +83,7 @@ internal object MapeadorFirestore {
                 requireNotNull(it.value as? Number).toInt()
             },
             categoria = datos.texto("categoria"),
+            tamano = datos["tamano"] as? String ?: "Sin especificar",
             id = datos.entero("id")
         )
 
@@ -108,7 +112,14 @@ internal object MapeadorFirestore {
         },
         "notas" to pedido.notas,
         "fecha" to pedido.fecha.toString(),
-        "estado" to pedido.estado.name
+        "estado" to pedido.estado.name,
+        "preferenciasEntrega" to pedido.preferenciasEntrega,
+        "entregaEstimadaMillis" to pedido.entregaEstimadaMillis,
+        "repartidor" to pedido.repartidor?.let {
+            repartidor(it, it.posicion)
+        },
+        "historial" to historial(pedido),
+        "eliminado" to pedido.eliminado
     )
 
     fun pedido(datos: Map<String, Any?>): Pedido =
@@ -121,9 +132,39 @@ internal object MapeadorFirestore {
                 producto(mapa(it))
             },
             notas = datos["notas"] as? String,
+            preferenciasEntrega = datos["preferenciasEntrega"] as? String,
+            entregaEstimadaMillis =
+                (datos["entregaEstimadaMillis"] as? Number)?.toLong(),
+            repartidor = datos["repartidor"]?.let {
+                repartidor(mapa(it))
+            },
+            eliminado = datos["eliminado"] as? Boolean ?: false,
+            historial = datos["historial"]?.let { valor ->
+                requireNotNull(valor as? List<*>).map {
+                    evento(mapa(it))
+                }
+            } ?: emptyList(),
             fecha = LocalDate.parse(datos.texto("fecha")),
             estado = EstadoPedido.valueOf(
                 datos.texto("estado")
             )
+        )
+
+    fun historial(pedido: Pedido): List<Map<String, Any?>> =
+        pedido.historial.map { evento ->
+            mapOf(
+                "tipo" to evento.tipo.name,
+                "detalle" to evento.detalle,
+                "fechaHora" to evento.fechaHora,
+                "actorUid" to evento.actorUid
+            )
+        }
+
+    private fun evento(datos: Map<String, Any?>): EventoPedido =
+        EventoPedido(
+            tipo = TipoEventoPedido.valueOf(datos.texto("tipo")),
+            detalle = datos.texto("detalle"),
+            fechaHora = requireNotNull(datos["fechaHora"] as? Number).toLong(),
+            actorUid = datos.texto("actorUid")
         )
 }

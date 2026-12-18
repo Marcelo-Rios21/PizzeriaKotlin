@@ -3,6 +3,9 @@ package com.example.pizzeriaapp.view
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import java.time.LocalDate
+import com.example.pizzeriaapp.viewmodel.formatearEntrega
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -18,6 +21,7 @@ fun PantallaPedidos(
     clientes: List<Cliente>,
     productos: List<Producto>,
     pedidos: List<Pedido>,
+    archivados: List<Pedido>,
     seleccion: EstadoSeleccionPedido,
     mensaje: String?,
     errorSeleccion: String?,
@@ -27,11 +31,54 @@ fun PantallaPedidos(
     onNotasChange: (String) -> Unit,
     onRegistrar: () -> Unit,
     onActualizar: (Int, EstadoPedido) -> Unit,
-    onCancelar: (Int) -> Unit
+    onCancelar: (Int) -> Unit,
+    onEditar: (Pedido) -> Unit,
+    onCancelarEdicion: () -> Unit,
+    onEliminar: (Int) -> Unit,
+    onPreferenciasChange: (String) -> Unit,
+    onEntregaChange: (String) -> Unit
 ) {
     var cancelarId by rememberSaveable {
         mutableStateOf<Int?>(null)
     }
+
+    var eliminarId by rememberSaveable { mutableStateOf<Int?>(null) }
+    var busqueda by rememberSaveable { mutableStateOf("") }
+    var estadoFiltro by rememberSaveable { mutableStateOf<String?>(null) }
+    var fechaFiltro by rememberSaveable { mutableStateOf("") }
+    var verArchivados by rememberSaveable { mutableStateOf(false) }
+    var recientes by rememberSaveable { mutableStateOf(true) }
+
+    val desplazamiento = rememberLazyListState()
+
+    LaunchedEffect(seleccion.idEdicion) {
+        if (seleccion.idEdicion != null) {
+            desplazamiento.animateScrollToItem(0)
+        }
+    }
+
+    val fechaBuscada = runCatching {
+        LocalDate.parse(fechaFiltro.trim())
+    }.getOrNull()
+
+    val listaBase = if (verArchivados) archivados else pedidos
+
+    val resultado = listaBase.filter { pedido ->
+        val campos = listOf(
+            pedido.id.toString(),
+            pedido.cliente.nombre,
+            pedido.cliente.telefono,
+            pedido.repartidor?.nombre.orEmpty(),
+            pedido.notas.orEmpty(),
+            pedido.preferenciasEntrega.orEmpty()
+        ) + pedido.productos.map { it.nombre }
+
+        (estadoFiltro == null || pedido.estado.name == estadoFiltro) &&
+            (fechaFiltro.isBlank() || pedido.fecha == fechaBuscada) &&
+            campos.any { it.contains(busqueda.trim(), ignoreCase = true) }
+    }.sortedBy { it.id }
+
+    val visibles = if (recientes) resultado.reversed() else resultado
 
     Column(Modifier.fillMaxSize()) {
 
@@ -45,6 +92,7 @@ fun PantallaPedidos(
         }
 
         LazyColumn(
+            state = desplazamiento,
             modifier = Modifier.weight(1f)
                 .fillMaxWidth()
                 .testTag("lista-pedidos"),
@@ -53,7 +101,9 @@ fun PantallaPedidos(
         ) {
             item {
                 Text(
-                    "Registrar pedido",
+                    if (seleccion.idEdicion == null)
+                        "Registrar pedido"
+                    else "Editar pedido #${seleccion.idEdicion}",
                     style = MaterialTheme.typography.titleLarge
                 )
             }
@@ -100,6 +150,7 @@ fun PantallaPedidos(
                         Column(Modifier.weight(1f)) {
                             Text(producto.nombre)
                             Text("${producto.precio} CLP")
+                            Text("${producto.categoria} - ${producto.tamano}")
                         }
 
                         TextButton(
@@ -137,6 +188,21 @@ fun PantallaPedidos(
             }
 
             item {
+                OutlinedTextField(
+                    value = seleccion.preferenciasEntrega,
+                    onValueChange = onPreferenciasChange,
+                    label = { Text("Preferencias de entrega") },
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                OutlinedTextField(
+                    value = seleccion.entregaEstimada,
+                    onValueChange = onEntregaChange,
+                    label = { Text("Entrega estimada (opcional)") },
+                    supportingText = { Text("AAAA-MM-DD HH:mm") },
+                    modifier = Modifier.fillMaxWidth()
+                )
+
                 val subtotal = seleccion.productoIds.sumOf { id ->
                     productos.firstOrNull { it.id == id }?.precio ?: 0.0
                 }
@@ -157,7 +223,22 @@ fun PantallaPedidos(
                     modifier = Modifier.fillMaxWidth()
                         .testTag("confirmar-pedido")
                 ) {
-                    Text("Confirmar pedido")
+                    Text(
+                        if (seleccion.idEdicion == null)
+                            "Confirmar pedido"
+                        else "Guardar cambios"
+                    )
+                }
+            }
+
+            if (seleccion.idEdicion != null) {
+                item {
+                    OutlinedButton(
+                        onClick = onCancelarEdicion,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Cancelar edicion")
+                    }
                 }
             }
 
@@ -165,16 +246,52 @@ fun PantallaPedidos(
                 HorizontalDivider()
 
                 Text(
-                    "Pedidos registrados",
+                    if (verArchivados) "Pedidos archivados"
+                    else "Pedidos registrados",
                     style = MaterialTheme.typography.titleLarge
                 )
 
-                if (pedidos.isEmpty()) {
-                    Text("No hay pedidos registrados.")
+                OutlinedTextField(
+                    value = busqueda,
+                    onValueChange = { busqueda = it },
+                    label = { Text("Buscar pedido, cliente o repartidor") },
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                SelectorEstadoPedido(estadoFiltro) {
+                    estadoFiltro = it
+                }
+
+                OutlinedTextField(
+                    value = fechaFiltro,
+                    onValueChange = { fechaFiltro = it },
+                    label = { Text("Fecha del pedido (AAAA-MM-DD)") },
+                    isError = fechaFiltro.isNotBlank() &&
+                        fechaBuscada == null,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                TextButton(onClick = { recientes = !recientes }) {
+                    Text(if (recientes) "Mas recientes" else "Mas antiguos")
+                }
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(
+                        checked = verArchivados,
+                        onCheckedChange = { verArchivados = it }
+                    )
+                    Text("Mostrar archivados")
+                }
+
+                if (visibles.isEmpty()) {
+                    Text(
+                        if (listaBase.isEmpty()) "No hay pedidos registrados."
+                        else "No hay coincidencias."
+                    )
                 }
             }
 
-            items(pedidos, key = { "pedido-${it.id}" }) { pedido ->
+            items(visibles, key = { "pedido-${it.id}" }) { pedido ->
                 Card(
                     Modifier.fillMaxWidth()
                         .testTag("pedido-${pedido.id}")
@@ -189,13 +306,28 @@ fun PantallaPedidos(
                         )
 
                         Text(pedido.cliente.nombre)
+                        Text("Fecha: ${pedido.fecha}")
+                        Text("Direccion: ${pedido.cliente.direccion}")
+                        Text("Repartidor: ${pedido.repartidor?.nombre ?: "Sin asignar"}")
+
+                        if (pedido.eliminado) {
+                            Text("Pedido archivado")
+                        }
+
+                        pedido.preferenciasEntrega?.let {
+                            Text("Entrega: $it")
+                        }
+
+                        pedido.entregaEstimadaMillis?.let {
+                            Text("Entrega estimada: ${formatearEntrega(it)}")
+                        }
                         Text("Estado: ${pedido.estado.etiqueta}")
                         Text("Total: ${pedido.calcularTotal()} CLP")
 
                         pedido.productos.groupBy { it.id }
                             .values.forEach { grupo ->
                                 Text(
-                                    "${grupo.size} x ${grupo.first().nombre}"
+                                    "${grupo.size} x ${grupo.first().nombre} (${grupo.first().tamano})"
                                 )
                             }
 
@@ -203,7 +335,29 @@ fun PantallaPedidos(
                             Text("Observaciones: $it")
                         }
 
-                        pedido.estado.transicionesPermitidas()
+                        HistorialPedido(pedido)
+
+                        if (!pedido.eliminado &&
+                            pedido.estado == EstadoPedido.PENDIENTE) {
+                            OutlinedButton(
+                                onClick = { onEditar(pedido) },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("Editar pedido")
+                            }
+                        }
+
+                        if (pedido.puedeEliminarse()) {
+                            OutlinedButton(
+                                onClick = { eliminarId = pedido.id },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("Eliminar pedido")
+                            }
+                        }
+
+                        (if (pedido.eliminado) emptySet<EstadoPedido>()
+                        else pedido.estado.transicionesPermitidas())
                             .filter { it != EstadoPedido.CANCELADO }
                             .forEach { destino ->
                                 FilledTonalButton(
@@ -219,7 +373,7 @@ fun PantallaPedidos(
                                 }
                             }
 
-                        if (pedido.estado.permiteTransicion(
+                        if (!pedido.eliminado && pedido.estado.permiteTransicion(
                             EstadoPedido.CANCELADO
                         )) {
                             OutlinedButton(
@@ -257,6 +411,17 @@ fun PantallaPedidos(
                 TextButton(onClick = { cancelarId = null }) {
                     Text("Volver")
                 }
+            }
+        )
+    }
+
+    eliminarId?.let { id ->
+        ConfirmarEliminacion(
+            nombre = "Pedido #$id",
+            cancelar = { eliminarId = null },
+            confirmar = {
+                eliminarId = null
+                onEliminar(id)
             }
         )
     }

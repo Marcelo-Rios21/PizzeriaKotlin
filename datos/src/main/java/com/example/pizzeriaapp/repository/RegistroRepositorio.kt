@@ -9,4 +9,6 @@ interface RegistroRepositorio {
 
     suspend fun registrarCliente(cliente: Cliente)
 
+    suspend fun actualizarCliente(cliente: Cliente)
+    suspend fun eliminarCliente(id: Int)
 }

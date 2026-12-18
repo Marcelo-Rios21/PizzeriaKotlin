@@ -14,6 +14,43 @@ service cloud.firestore {
                 && request.resource.data.id > 0;
         }
 
+        function textoValido(valor) {
+            return valor is string && valor.size() > 0;
+        }
+
+        function clienteValido(datos) {
+            return datos.keys().hasOnly([
+                'id', 'nombre', 'direccion', 'telefono',
+                'correo', 'preferenciasCompra'
+            ])
+            && textoValido(datos.nombre)
+            && textoValido(datos.direccion)
+            && textoValido(datos.telefono)
+            && textoValido(datos.correo)
+            && datos.get('preferenciasCompra', '') is string;
+        }
+
+        function productoValido(datos) {
+            return datos.keys().hasOnly([
+                'id', 'nombre', 'precio', 'ingredientes',
+                'categoria', 'tamano'
+            ])
+            && textoValido(datos.nombre)
+            && datos.precio is number
+            && datos.precio >= 0
+            && datos.ingredientes is map
+            && textoValido(datos.categoria)
+            && textoValido(datos.get('tamano', 'Sin especificar'));
+        }
+
+        function repartidorValido(datos) {
+            return datos.keys().hasOnly([
+                'id', 'nombre', 'contacto'
+            ])
+            && textoValido(datos.nombre)
+            && textoValido(datos.contacto);
+        }
+
         match /usuarios/{uid} {
             allow get: if request.auth != null
                 && request.auth.uid == uid;
@@ -23,23 +60,130 @@ service cloud.firestore {
 
         match /clientes/{id} {
             allow read: if esPersonal();
+
             allow create: if esPersonal()
-                && identificadorValido();
-            allow update, delete: if false;
+                && identificadorValido()
+                && id == string(request.resource.data.id)
+                && clienteValido(request.resource.data);
+
+            allow update: if esPersonal()
+                && identificadorValido()
+                && request.resource.data.id == resource.data.id
+                && id == string(request.resource.data.id)
+                && clienteValido(request.resource.data);
+
+            allow delete: if esPersonal();
         }
 
         match /productos/{id} {
             allow read: if esPersonal();
+
             allow create: if esPersonal()
-                && identificadorValido();
-            allow update, delete: if false;
+                && identificadorValido()
+                && id == string(request.resource.data.id)
+                && productoValido(request.resource.data);
+
+            allow update: if esPersonal()
+                && identificadorValido()
+                && request.resource.data.id == resource.data.id
+                && id == string(request.resource.data.id)
+                && productoValido(request.resource.data);
+
+            allow delete: if esPersonal();
         }
 
         match /repartidores/{id} {
             allow read: if esPersonal();
+
             allow create: if esPersonal()
-                && identificadorValido();
-            allow update, delete: if false;
+                && identificadorValido()
+                && id == string(request.resource.data.id)
+                && repartidorValido(request.resource.data);
+
+            allow update: if esPersonal()
+                && identificadorValido()
+                && request.resource.data.id == resource.data.id
+                && id == string(request.resource.data.id)
+                && repartidorValido(request.resource.data);
+
+            allow delete: if esPersonal();
+        }
+
+        function eventoValido(evento, tipo) {
+            return evento is map
+                && evento.keys().hasOnly([
+                    'tipo', 'detalle', 'fechaHora', 'actorUid'
+                ])
+                && evento.tipo == tipo
+                && evento.actorUid == request.auth.uid
+                && textoValido(evento.detalle)
+                && evento.detalle.size() <= 1000
+                && evento.fechaHora is int
+                && evento.fechaHora > 0;
+        }
+
+        function anexaEvento(tipo) {
+            let anterior = resource.data.get('historial', []);
+            let nuevo = request.resource.data.historial;
+
+            return nuevo is list
+                && nuevo.size() == anterior.size() + 1
+                && nuevo == anterior.concat([nuevo[nuevo.size() - 1]])
+                && eventoValido(nuevo[nuevo.size() - 1], tipo);
+        }
+
+        function camposPedidoPermitidos(campos) {
+            return request.resource.data.diff(resource.data)
+                .affectedKeys().hasOnly(campos);
+        }
+
+        function detallesPedidoValidos(datos) {
+            return datos.clienteId is int
+                && datos.clienteId > 0
+                && datos.cliente is map
+                && datos.cliente.id == datos.clienteId
+                && datos.productos is list
+                && datos.productos.size() > 0
+                && (
+                    datos.get('notas', null) == null ||
+                    datos.get('notas', null) is string
+                )
+                && (
+                    datos.get('preferenciasEntrega', null) == null ||
+                    datos.get('preferenciasEntrega', null) is string
+                )
+                && (
+                    datos.get('entregaEstimadaMillis', null) == null ||
+                    datos.get('entregaEstimadaMillis', null) is int
+                );
+        }
+
+        function transicionValida() {
+            return (
+                (resource.data.estado == 'PENDIENTE'
+                    && request.resource.data.estado in [
+                        'EN_PREPARACION', 'CANCELADO'
+                    ])
+                ||
+                (resource.data.estado == 'EN_PREPARACION'
+                    && request.resource.data.estado in [
+                        'EN_CAMINO', 'CANCELADO'
+                    ])
+                ||
+                (resource.data.estado == 'EN_CAMINO'
+                    && request.resource.data.estado == 'ENTREGADO')
+            );
+        }
+
+        function asignacionValida(datos) {
+            let repartidorId = string(datos.id);
+
+            return datos.id is int
+                && datos.id > 0
+                && repartidorValido(datos)
+                && exists(
+                    /databases/$(database)/documents/repartidores/$(repartidorId)
+                );
         }
 
         match /pedidos/{id} {
@@ -48,24 +192,58 @@ service cloud.firestore {
 
             allow create: if esPersonal()
                 && identificadorValido()
-                && request.resource.data.estado == 'PENDIENTE';
+                && id == string(request.resource.data.id)
+                && request.resource.data.estado == 'PENDIENTE'
+                && request.resource.data.eliminado == false
+                && request.resource.data.repartidor == null
+                && detallesPedidoValidos(request.resource.data)
+                && request.resource.data.historial is list
+                && request.resource.data.historial.size() == 1
+                && eventoValido(
+                    request.resource.data.historial[0], 'CREADO'
+                );
 
             allow update: if esPersonal()
-                && request.resource.data.diff(resource.data)
-                    .affectedKeys().hasOnly(['estado'])
+                && !resource.data.get('eliminado', false)
                 && (
-                    (resource.data.estado == 'PENDIENTE'
-                        && request.resource.data.estado in [
-                            'EN_PREPARACION', 'CANCELADO'
-                        ])
+                    (
+                        camposPedidoPermitidos(['estado', 'historial'])
+                        && transicionValida()
+                        && anexaEvento('ESTADO')
+                    )
                     ||
-                    (resource.data.estado == 'EN_PREPARACION'
-                        && request.resource.data.estado in [
-                            'EN_CAMINO', 'CANCELADO'
+                    (
+                        resource.data.estado == 'PENDIENTE'
+                        && camposPedidoPermitidos([
+                            'clienteId', 'cliente', 'productos',
+                            'notas', 'preferenciasEntrega',
+                            'entregaEstimadaMillis', 'historial'
                         ])
+                        && detallesPedidoValidos(request.resource.data)
+                        && anexaEvento('EDITADO')
+                    )
                     ||
-                    (resource.data.estado == 'EN_CAMINO'
-                        && request.resource.data.estado == 'ENTREGADO')
+                    (
+                        resource.data.estado in [
+                            'PENDIENTE', 'EN_PREPARACION', 'EN_CAMINO'
+                        ]
+                        && camposPedidoPermitidos([
+                            'repartidor', 'historial'
+                        ])
+                        && asignacionValida(request.resource.data.repartidor)
+                        && anexaEvento('ASIGNADO')
+                    )
+                    ||
+                    (
+                        resource.data.estado in [
+                            'PENDIENTE', 'CANCELADO', 'ENTREGADO'
+                        ]
+                        && camposPedidoPermitidos([
+                            'eliminado', 'historial'
+                        ])
+                        && request.resource.data.eliminado == true
+                        && anexaEvento('ELIMINADO')
+                    )
                 );
 
             allow delete: if false;

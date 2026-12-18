@@ -3,19 +3,38 @@ package com.example.pizzeriaapp.viewmodel
 import androidx.lifecycle.LiveData
 import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.SavedStateHandle
+import com.example.pizzeriaapp.model.*
+import com.example.pizzeriaapp.repository.*
+import java.time.Instant
+import java.time.LocalDateTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.ResolverStyle
 import kotlinx.coroutines.CancellationException
-import com.example.pizzeriaapp.model.Cliente
-import com.example.pizzeriaapp.model.Producto
-import com.example.pizzeriaapp.model.EstadoPedido
-import com.example.pizzeriaapp.repository.RegistroRepositorio
-import com.example.pizzeriaapp.repository.ProductoRepositorio
-import com.example.pizzeriaapp.repository.PedidoRepositorio
 
 data class EstadoSeleccionPedido(
     val clienteId: Int? = null,
     val productoIds: List<Int> = emptyList(),
-    val notas: String = ""
+    val notas: String = "",
+    val preferenciasEntrega: String = "",
+    val entregaEstimada: String = "",
+    val idEdicion: Int? = null
 )
+
+private val formatoEntrega =
+    DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm")
+        .withResolverStyle(ResolverStyle.STRICT)
+
+fun entregaEnMillis(texto: String): Long? =
+    if (texto.isBlank()) null
+    else LocalDateTime.parse(texto.trim(), formatoEntrega)
+        .atZone(ZoneId.systemDefault())
+        .toInstant().toEpochMilli()
+
+fun formatearEntrega(millis: Long): String =
+    Instant.ofEpochMilli(millis)
+        .atZone(ZoneId.systemDefault())
+        .format(formatoEntrega)
 
 fun validarSeleccionPedido(
     seleccion: EstadoSeleccionPedido,
@@ -31,6 +50,8 @@ fun validarSeleccionPedido(
         "Selecciona al menos un producto."
     seleccion.productoIds.any { id -> productos.none { it.id == id } } ->
         "La seleccion contiene productos inexistentes."
+    runCatching { entregaEnMillis(seleccion.entregaEstimada) }.isFailure ->
+        "Fecha de entrega invalida. Usa AAAA-MM-DD HH:mm."
     else -> null
 }
 
@@ -44,6 +65,7 @@ class PedidosViewModel(
     val clientesRegistrados = repositorio.clientesRegistrados
     val productosRegistrados = productoRepositorio.productosRegistrados
     val pedidosRegistrados = pedidoRepositorio.pedidosRegistrados
+    val pedidosArchivados = pedidoRepositorio.pedidosArchivados
 
     private val _seleccionPedido = MutableLiveData(
         EstadoSeleccionPedido(
@@ -51,7 +73,10 @@ class PedidosViewModel(
             productoIds = estadoGuardado
                 .get<IntArray>("pedidoProductoIds")
                 ?.toList().orEmpty(),
-            notas = estadoGuardado["pedidoNotas"] ?: ""
+            notas = estadoGuardado["pedidoNotas"] ?: "",
+            preferenciasEntrega = estadoGuardado["pedidoPreferencias"] ?: "",
+            entregaEstimada = estadoGuardado["pedidoEntrega"] ?: "",
+            idEdicion = estadoGuardado["pedidoIdEdicion"]
         )
     )
 
@@ -59,16 +84,17 @@ class PedidosViewModel(
         _seleccionPedido
 
     private val _mensajePedido = MutableLiveData<String?>(null)
-
     val mensajePedido: LiveData<String?> = _mensajePedido
 
     private fun estado() = requireNotNull(_seleccionPedido.value)
 
     private fun actualizarSeleccion(valor: EstadoSeleccionPedido) {
         estadoGuardado["pedidoClienteId"] = valor.clienteId
-        estadoGuardado["pedidoProductoIds"] =
-            valor.productoIds.toIntArray()
+        estadoGuardado["pedidoProductoIds"] = valor.productoIds.toIntArray()
         estadoGuardado["pedidoNotas"] = valor.notas
+        estadoGuardado["pedidoPreferencias"] = valor.preferenciasEntrega
+        estadoGuardado["pedidoEntrega"] = valor.entregaEstimada
+        estadoGuardado["pedidoIdEdicion"] = valor.idEdicion
 
         _seleccionPedido.value = valor
     }
@@ -84,12 +110,10 @@ class PedidosViewModel(
     }
 
     fun quitarProducto(id: Int) {
-        val productos = estado().productoIds.toMutableList()
+        val ids = estado().productoIds.toMutableList()
 
-        if (productos.remove(id)) {
-            actualizarSeleccion(
-                estado().copy(productoIds = productos.toList())
-            )
+        if (ids.remove(id)) {
+            actualizarSeleccion(estado().copy(productoIds = ids.toList()))
         }
     }
 
@@ -97,13 +121,40 @@ class PedidosViewModel(
         actualizarSeleccion(estado().copy(notas = valor))
     }
 
+    fun cambiarPreferencias(valor: String) {
+        actualizarSeleccion(estado().copy(preferenciasEntrega = valor))
+    }
+
+    fun cambiarEntrega(valor: String) {
+        actualizarSeleccion(estado().copy(entregaEstimada = valor))
+    }
+
+    fun editarPedido(pedido: Pedido) {
+        if (ocupado.value || pedido.eliminado ||
+            pedido.estado != EstadoPedido.PENDIENTE) return
+
+        actualizarSeleccion(EstadoSeleccionPedido(
+            clienteId = pedido.cliente.id,
+            productoIds = pedido.productos.map { it.id },
+            notas = pedido.notas.orEmpty(),
+            preferenciasEntrega = pedido.preferenciasEntrega.orEmpty(),
+            entregaEstimada = pedido.entregaEstimadaMillis
+                ?.let { formatearEntrega(it) }.orEmpty(),
+            idEdicion = pedido.id
+        ))
+        _mensajePedido.value = null
+    }
+
+    fun cancelarEdicion() {
+        actualizarSeleccion(EstadoSeleccionPedido())
+        _mensajePedido.value = null
+    }
+
     fun registrarPedido() = ejecutar {
         val seleccion = estado()
 
         val error = validarSeleccionPedido(
-            seleccion,
-            clientesRegistrados.value,
-            productosRegistrados.value
+            seleccion, clientesRegistrados.value, productosRegistrados.value
         )
 
         if (error != null) {
@@ -112,28 +163,44 @@ class PedidosViewModel(
         }
 
         try {
-            pedidoRepositorio.registrarPedido(
-                clienteId = requireNotNull(seleccion.clienteId),
-                productoIds = seleccion.productoIds,
-                notas = seleccion.notas
-            )
+            val clienteId = requireNotNull(seleccion.clienteId)
+            val entrega = entregaEnMillis(seleccion.entregaEstimada)
+
+            if (seleccion.idEdicion == null) {
+                pedidoRepositorio.registrarPedido(
+                    clienteId = clienteId,
+                    productoIds = seleccion.productoIds,
+                    notas = seleccion.notas,
+                    preferenciasEntrega = seleccion.preferenciasEntrega,
+                    entregaEstimadaMillis = entrega
+                )
+            } else {
+                pedidoRepositorio.editarPedido(
+                    seleccion.idEdicion,
+                    clienteId,
+                    seleccion.productoIds,
+                    seleccion.notas,
+                    seleccion.preferenciasEntrega,
+                    entrega
+                )
+            }
 
             actualizarSeleccion(EstadoSeleccionPedido())
-            _mensajePedido.value = "Pedido registrado."
+
+            _mensajePedido.value =
+                if (seleccion.idEdicion == null) "Pedido registrado."
+                else "Pedido actualizado."
 
         } catch (error: CancellationException) {
             throw error
         } catch (error: IllegalArgumentException) {
             _mensajePedido.value =
                 error.message ?: "Seleccion de pedido invalida."
-
         } catch (error: IllegalStateException) {
             _mensajePedido.value =
                 error.message ?: "No se pudo completar la operacion."
-
         } catch (error: Exception) {
-            _mensajePedido.value =
-                "No se pudo completar la operacion."
+            _mensajePedido.value = "No se pudo completar la operacion."
         }
     }
 
@@ -158,6 +225,23 @@ class PedidosViewModel(
         } catch (error: Exception) {
             _mensajePedido.value =
                 error.message ?: "No se pudo cancelar el pedido."
+        }
+    }
+
+    fun eliminarPedido(id: Int) = ejecutar {
+        try {
+            pedidoRepositorio.eliminarPedido(id)
+
+            if (estado().idEdicion == id) {
+                actualizarSeleccion(EstadoSeleccionPedido())
+            }
+
+            _mensajePedido.value = "Pedido eliminado y archivado."
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            _mensajePedido.value =
+                error.message ?: "No se pudo eliminar el pedido."
         }
     }
 

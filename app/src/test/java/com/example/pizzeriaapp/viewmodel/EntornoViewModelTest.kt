@@ -78,6 +78,8 @@ internal class RepositorioPruebas :
         estadoResumen
 
     val clientes = mutableListOf<Cliente>()
+    private var ultimoClienteId = 0
+    private var ultimoProductoId = 0
 
     val productos = mutableListOf<Producto>()
 
@@ -105,9 +107,17 @@ internal class RepositorioPruebas :
     override val pedidosRegistrados: StateFlow<List<Pedido>> =
         _pedidos.asStateFlow()
 
+    private val _archivados = MutableStateFlow<List<Pedido>>(emptyList())
+
+    override val pedidosArchivados = _archivados.asStateFlow()
+
+    val repartidoresPrueba =
+        mutableListOf<com.example.pizzeriaapp.model.Repartidor>()
+
     private fun actualizarPedidos() {
+        _archivados.value = pedidos.filter { it.eliminado }
         _pedidos.value =
-            Collections.unmodifiableList(pedidos.toList())
+            Collections.unmodifiableList(pedidos.filterNot { it.eliminado })
     }
 
     var errorPedido: Exception? = null
@@ -123,7 +133,8 @@ internal class RepositorioPruebas :
                 direccion = cliente.direccion,
                 telefono = cliente.telefono,
                 correo = cliente.correo,
-                id = clientes.size + 1
+                id = ++ultimoClienteId,
+                preferenciasCompra = cliente.preferenciasCompra
             )
         )
         estadoClientes.value = clientes.toList()
@@ -136,7 +147,8 @@ internal class RepositorioPruebas :
                 precio = producto.precio,
                 ingredientes = producto.ingredientes.toMap(),
                 categoria = producto.categoria,
-                id = productos.size + 1
+                id = ++ultimoProductoId,
+                tamano = producto.tamano
             )
         )
         estadoProductos.value = productos.toList()
@@ -167,7 +179,9 @@ internal class RepositorioPruebas :
         clienteId: Int,
         productoIds: List<Int>,
         notas: String?,
-        fecha: LocalDate
+        fecha: LocalDate,
+        preferenciasEntrega: String?,
+        entregaEstimadaMillis: Long?
     ): Pedido {
         solicitudesPedido++
 
@@ -180,7 +194,9 @@ internal class RepositorioPruebas :
                 productos.first { it.id == id }
             },
             notas = notas,
-            fecha = fecha
+            fecha = fecha,
+            preferenciasEntrega = preferenciasEntrega,
+            entregaEstimadaMillis = entregaEstimadaMillis
         )
 
         pedidos.add(pedido)
@@ -189,4 +205,74 @@ internal class RepositorioPruebas :
         return pedido
     }
 
+    override suspend fun actualizarCliente(cliente: Cliente) {
+        val indice = clientes.indexOfFirst { it.id == cliente.id }
+        require(indice >= 0)
+        clientes[indice] = cliente
+        estadoClientes.value = clientes.toList()
+    }
+
+    override suspend fun eliminarCliente(id: Int) {
+        require(clientes.removeAll { it.id == id })
+        estadoClientes.value = clientes.toList()
+    }
+
+    override suspend fun actualizarProducto(producto: Producto) {
+        val indice = productos.indexOfFirst { it.id == producto.id }
+        require(indice >= 0)
+        productos[indice] = producto
+        estadoProductos.value = productos.toList()
+    }
+
+    override suspend fun eliminarProducto(id: Int) {
+        require(productos.removeAll { it.id == id })
+        estadoProductos.value = productos.toList()
+    }
+
+    private fun modificarPedido(
+        pedidoId: Int,
+        operacion: (Pedido) -> Pedido
+    ): Pedido {
+        val indice = pedidos.indexOfFirst { it.id == pedidoId }
+        require(indice >= 0)
+
+        val actualizado = operacion(pedidos[indice])
+        pedidos[indice] = actualizado
+        actualizarPedidos()
+        return actualizado
+    }
+
+    override suspend fun editarPedido(
+        pedidoId: Int,
+        clienteId: Int,
+        productoIds: List<Int>,
+        notas: String?,
+        preferenciasEntrega: String?,
+        entregaEstimadaMillis: Long?
+    ): Pedido = modificarPedido(pedidoId) {
+        it.editar(
+            clientes.first { cliente -> cliente.id == clienteId },
+            productoIds.map { id ->
+                productos.first { producto -> producto.id == id }
+            },
+            notas, preferenciasEntrega, entregaEstimadaMillis
+        )
+    }
+
+    override suspend fun asignarRepartidor(
+        pedidoId: Int,
+        repartidorId: Int
+    ): Pedido = modificarPedido(pedidoId) {
+        it.asignarRepartidor(
+            repartidoresPrueba.first { rep ->
+                rep.posicion == repartidorId
+            }
+        )
+    }
+
+    override suspend fun eliminarPedido(
+        pedidoId: Int
+    ): Pedido = modificarPedido(pedidoId) {
+        it.eliminar()
+    }
 }

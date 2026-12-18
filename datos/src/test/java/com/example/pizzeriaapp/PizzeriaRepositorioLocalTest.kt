@@ -560,8 +560,8 @@ class PizzeriaRepositorioLocalTest {
             fecha = fecha
         )
 
-        assertEquals(ultimoCliente, pedido.cliente)
-        assertEquals(ultimoProducto, pedido.productos.single())
+        assertEquals(ultimoCliente.conId(2), pedido.cliente)
+        assertEquals(ultimoProducto.conId(2), pedido.productos.single())
 
         assertSame(
             registro.clientesRegistrados.value.last(),

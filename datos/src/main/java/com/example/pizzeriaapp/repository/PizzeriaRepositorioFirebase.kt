@@ -2,6 +2,7 @@ package com.example.pizzeriaapp.repository
 
 import com.example.pizzeriaapp.model.*
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.ListenerRegistration
 import com.google.firebase.firestore.MetadataChanges
 import com.google.firebase.firestore.Transaction
@@ -57,6 +58,12 @@ class PizzeriaRepositorioFirebase(
     override val pedidosRegistrados =
         _pedidos.asStateFlow()
 
+    private val _archivados =
+        MutableStateFlow<List<Pedido>>(emptyList())
+
+    override val pedidosArchivados =
+        _archivados.asStateFlow()
+
     private val _repartidores =
         MutableStateFlow<List<Repartidor>>(emptyList())
 
@@ -110,6 +117,7 @@ class PizzeriaRepositorioFirebase(
         _clientes.value = emptyList()
         _productos.value = emptyList()
         _pedidos.value = emptyList()
+        _archivados.value = emptyList()
         _repartidores.value = emptyList()
 
         actualizarResumen()
@@ -146,9 +154,15 @@ class PizzeriaRepositorioFirebase(
             _pedidos,
             actual
         ) { documentos ->
-            documentos.map {
+            val todos = documentos.map {
                 MapeadorFirestore.pedido(it)
             }.sortedBy { it.id }
+
+            _archivados.value = Collections.unmodifiableList(
+                todos.filter { it.eliminado }
+            )
+
+            todos.filterNot { it.eliminado }
         }
 
         observar(
@@ -309,7 +323,9 @@ class PizzeriaRepositorioFirebase(
         clienteId: Int,
         productoIds: List<Int>,
         notas: String?,
-        fecha: LocalDate
+        fecha: LocalDate,
+        preferenciasEntrega: String?,
+        entregaEstimadaMillis: Long?
     ): Pedido {
         require(productoIds.isNotEmpty()) {
             "Selecciona al menos un producto."
@@ -349,8 +365,11 @@ class PizzeriaRepositorioFirebase(
                 },
                 notas = notas?.trim()
                     ?.takeIf { it.isNotEmpty() },
-                fecha = fecha
-            )
+                fecha = fecha,
+                preferenciasEntrega = preferenciasEntrega?.trim()
+                    ?.takeIf { it.isNotEmpty() },
+                entregaEstimadaMillis = entregaEstimadaMillis
+            ).registrarCreacion(actorActual())
 
             pedido to MapeadorFirestore.pedido(pedido)
         }
@@ -379,17 +398,204 @@ class PizzeriaRepositorioFirebase(
             )
 
             val actualizado = pedido.cambiarEstado(
-                nuevoEstado
+                nuevoEstado, actorActual()
             )
 
             transaccion.update(
                 referencia,
-                "estado",
-                actualizado.estado.name
+                mapOf(
+                    "estado" to actualizado.estado.name,
+                    "historial" to MapeadorFirestore.historial(actualizado)
+                )
             )
 
             actualizado
 
         }.await()
+    }
+
+    private suspend fun modificarCatalogo(
+        coleccion: String,
+        id: Int,
+        datos: Map<String, Any?>
+    ) {
+        validarAcceso()
+        require(id > 0) { "Identificador invalido." }
+
+        db.runTransaction { transaccion ->
+            val referencia = db.collection(coleccion)
+                .document(id.toString())
+
+            require(transaccion.get(referencia).exists()) {
+                "El registro seleccionado no existe."
+            }
+
+            transaccion.set(referencia, datos)
+            Unit
+        }.await()
+    }
+
+    private suspend fun eliminarCatalogo(
+        coleccion: String,
+        id: Int
+    ) {
+        validarAcceso()
+        require(id > 0) { "Identificador invalido." }
+
+        db.runTransaction { transaccion ->
+            val referencia = db.collection(coleccion)
+                .document(id.toString())
+
+            require(transaccion.get(referencia).exists()) {
+                "El registro seleccionado no existe."
+            }
+
+            transaccion.delete(referencia)
+            Unit
+        }.await()
+    }
+
+    override suspend fun actualizarCliente(cliente: Cliente) {
+        modificarCatalogo(
+            "clientes", cliente.id,
+            MapeadorFirestore.cliente(cliente)
+        )
+    }
+
+    override suspend fun eliminarCliente(id: Int) {
+        eliminarCatalogo("clientes", id)
+    }
+
+    override suspend fun actualizarProducto(producto: Producto) {
+        modificarCatalogo(
+            "productos", producto.id,
+            MapeadorFirestore.producto(producto)
+        )
+    }
+
+    override suspend fun eliminarProducto(id: Int) {
+        eliminarCatalogo("productos", id)
+    }
+
+    override suspend fun actualizarRepartidor(repartidor: Repartidor) {
+        require(repartidor.nombre.isNotBlank() &&
+            repartidor.contacto.isNotBlank()) {
+            "Completa los datos del repartidor."
+        }
+
+        modificarCatalogo(
+            "repartidores", repartidor.posicion,
+            MapeadorFirestore.repartidor(
+                repartidor, repartidor.posicion
+            )
+        )
+    }
+
+    override suspend fun eliminarRepartidor(id: Int) {
+        eliminarCatalogo("repartidores", id)
+    }
+
+    private fun actorActual(): String {
+        validarAcceso()
+        return requireNotNull(FirebaseAuth.getInstance().currentUser?.uid) {
+            "No existe una sesion autenticada."
+        }
+    }
+
+    private suspend fun modificarPedido(
+        pedidoId: Int,
+        operacion: (Transaction, Pedido, String) ->
+            Pair<Pedido, Map<String, Any?>>
+    ): Pedido {
+        val actor = actorActual()
+
+        return db.runTransaction { transaccion ->
+            val referencia = db.collection("pedidos")
+                .document(pedidoId.toString())
+
+            val datos = transaccion.get(referencia).data
+                ?: throw IllegalArgumentException("El pedido no existe.")
+
+            val pedido = MapeadorFirestore.pedido(datos)
+
+            val (actualizado, campos) =
+                operacion(transaccion, pedido, actor)
+
+            transaccion.update(
+                referencia,
+                campos + (
+                    "historial" to MapeadorFirestore.historial(actualizado)
+                )
+            )
+
+            actualizado
+        }.await()
+    }
+
+    override suspend fun editarPedido(
+        pedidoId: Int,
+        clienteId: Int,
+        productoIds: List<Int>,
+        notas: String?,
+        preferenciasEntrega: String?,
+        entregaEstimadaMillis: Long?
+    ): Pedido = modificarPedido(pedidoId) { transaccion, pedido, actor ->
+
+        val clienteDatos = transaccion.get(
+            db.collection("clientes").document(clienteId.toString())
+        ).data ?: throw IllegalArgumentException("El cliente no existe.")
+
+        val cliente = MapeadorFirestore.cliente(clienteDatos)
+
+        val productos = productoIds.distinct().associateWith { id ->
+            val datos = transaccion.get(
+                db.collection("productos").document(id.toString())
+            ).data ?: throw IllegalArgumentException("El producto no existe.")
+
+            MapeadorFirestore.producto(datos)
+        }
+
+        val actualizado = pedido.editar(
+            cliente,
+            productoIds.map { productos.getValue(it) },
+            notas, preferenciasEntrega, entregaEstimadaMillis, actor
+        )
+
+        actualizado to mapOf(
+            "clienteId" to cliente.id,
+            "cliente" to MapeadorFirestore.cliente(cliente),
+            "productos" to actualizado.productos.map {
+                MapeadorFirestore.producto(it)
+            },
+            "notas" to actualizado.notas,
+            "preferenciasEntrega" to actualizado.preferenciasEntrega,
+            "entregaEstimadaMillis" to actualizado.entregaEstimadaMillis
+        )
+    }
+
+    override suspend fun asignarRepartidor(
+        pedidoId: Int,
+        repartidorId: Int
+    ): Pedido = modificarPedido(pedidoId) { transaccion, pedido, actor ->
+
+        val datos = transaccion.get(
+            db.collection("repartidores")
+                .document(repartidorId.toString())
+        ).data ?: throw IllegalArgumentException("El repartidor no existe.")
+
+        val repartidor = MapeadorFirestore.repartidor(datos)
+        val actualizado = pedido.asignarRepartidor(repartidor, actor)
+
+        actualizado to mapOf(
+            "repartidor" to MapeadorFirestore.repartidor(
+                repartidor, repartidor.posicion
+            )
+        )
+    }
+
+    override suspend fun eliminarPedido(
+        pedidoId: Int
+    ): Pedido = modificarPedido(pedidoId) { _, pedido, actor ->
+        pedido.eliminar(actor) to mapOf("eliminado" to true)
     }
 }

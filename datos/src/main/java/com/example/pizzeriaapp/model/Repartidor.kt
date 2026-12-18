@@ -12,4 +12,16 @@ class Repartidor(
 
     fun entregarPedido(pedido: Pedido): Pedido =
         pedido.cambiarEstado(EstadoPedido.EN_CAMINO)
+
+    fun conId(nuevoId: Int): Repartidor =
+        Repartidor(nombre, contacto, nuevoId)
+
+    override fun equals(other: Any?): Boolean =
+        other is Repartidor &&
+            posicion == other.posicion &&
+            nombre == other.nombre &&
+            contacto == other.contacto
+
+    override fun hashCode(): Int =
+        listOf(posicion, nombre, contacto).hashCode()
 }

@@ -42,6 +42,12 @@ class ProductosActivity : ActivityPersonal() {
                         productos = productos,
                         onNombreChange = vm::cambiarNombre,
                         onPrecioChange = vm::cambiarPrecio,
+                        onCategoriaChange = vm::cambiarCategoria,
+                        onTamanoChange = vm::cambiarTamano,
+                        onIngredientesChange = vm::cambiarIngredientes,
+                        onEditar = vm::editarProducto,
+                        onEliminar = vm::eliminarProducto,
+                        onCancelarEdicion = vm::cancelarEdicion,
                         onRegistrar = vm::registrarProducto
                     )
                 }

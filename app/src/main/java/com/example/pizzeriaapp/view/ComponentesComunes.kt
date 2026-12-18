@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -17,12 +18,13 @@ import androidx.compose.ui.unit.dp
 @Composable
 internal fun ContenidoPantalla(
     modifier: Modifier = Modifier,
+    desplazamiento: ScrollState = rememberScrollState(),
     contenido: @Composable ColumnScope.() -> Unit
 ) {
     Column(
         modifier = modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
+            .verticalScroll(desplazamiento)
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
         content = contenido

@@ -14,27 +14,18 @@ internal class RegistroPizzeria {
     private val productos = mutableListOf<Producto>()
     private val pedidos = mutableListOf<Pedido>()
 
+    private var ultimoClienteId = 0
+    private var ultimoProductoId = 0
+
     fun registrarCliente(cliente: Cliente) {
         clientes.add(
-            Cliente(
-                nombre = cliente.nombre,
-                direccion = cliente.direccion,
-                telefono = cliente.telefono,
-                correo = cliente.correo,
-                id = clientes.size + 1
-            )
+            cliente.conId(++ultimoClienteId)
         )
     }
 
     fun registrarProducto(producto: Producto) {
         productos.add(
-            Producto(
-                nombre = producto.nombre,
-                precio = producto.precio,
-                ingredientes = producto.ingredientes.toMap(),
-                categoria = producto.categoria,
-                id = productos.size + 1
-            )
+            producto.conId(++ultimoProductoId)
         )
     }
 
@@ -46,7 +37,9 @@ internal class RegistroPizzeria {
         clienteId: Int,
         productoIds: List<Int>,
         notas: String?,
-        fecha: LocalDate
+        fecha: LocalDate,
+        preferenciasEntrega: String? = null,
+        entregaEstimadaMillis: Long? = null
     ): Pedido {
         val cliente = clientes.firstOrNull {
             it.id == clienteId
@@ -71,8 +64,11 @@ internal class RegistroPizzeria {
             cliente = cliente,
             productos = productosSeleccionados,
             notas = notas?.trim()?.takeIf { it.isNotEmpty() },
-            fecha = fecha
-        )
+            fecha = fecha,
+            preferenciasEntrega = preferenciasEntrega?.trim()
+                ?.takeIf { it.isNotEmpty() },
+            entregaEstimadaMillis = entregaEstimadaMillis
+        ).registrarCreacion()
 
         pedidos.add(pedido)
         return pedido
@@ -99,13 +95,76 @@ internal class RegistroPizzeria {
     }
 
     fun listarPedidos(): List<Pedido> =
-        Collections.unmodifiableList(pedidos.toList())
+        Collections.unmodifiableList(pedidos.filterNot { it.eliminado })
 
     fun resumen(): ResumenPizzeria {
         return ResumenPizzeria(
             totalClientes = clientes.size,
-            totalPedidos = pedidos.size,
+            totalPedidos = pedidos.count { !it.eliminado },
             ultimoCliente = clientes.lastOrNull()?.nombre
         )
+    }
+
+    fun actualizarCliente(cliente: Cliente) {
+        val indice = clientes.indexOfFirst { it.id == cliente.id }
+        require(indice >= 0) { "El cliente no existe." }
+        clientes[indice] = cliente
+    }
+
+    fun eliminarCliente(id: Int) {
+        require(clientes.removeAll { it.id == id }) {
+            "El cliente no existe."
+        }
+    }
+
+    fun actualizarProducto(producto: Producto) {
+        val indice = productos.indexOfFirst { it.id == producto.id }
+        require(indice >= 0) { "El producto no existe." }
+        productos[indice] = producto
+    }
+
+    fun eliminarProducto(id: Int) {
+        require(productos.removeAll { it.id == id }) {
+            "El producto no existe."
+        }
+    }
+
+    fun listarArchivados(): List<Pedido> =
+        Collections.unmodifiableList(pedidos.filter { it.eliminado })
+
+    fun modificarPedido(
+        id: Int,
+        operacion: (Pedido) -> Pedido
+    ): Pedido {
+        val indice = pedidos.indexOfFirst { it.id == id }
+        require(indice >= 0) { "El pedido no existe." }
+
+        val actualizado = operacion(pedidos[indice])
+        pedidos[indice] = actualizado
+        return actualizado
+    }
+
+    fun editarPedido(
+        pedidoId: Int,
+        clienteId: Int,
+        productoIds: List<Int>,
+        notas: String?,
+        preferenciasEntrega: String?,
+        entregaEstimadaMillis: Long?
+    ): Pedido {
+        val cliente = clientes.firstOrNull { it.id == clienteId }
+            ?: throw IllegalArgumentException("El cliente no existe.")
+
+        val seleccion = productoIds.map { id ->
+            productos.firstOrNull { it.id == id }
+                ?: throw IllegalArgumentException("El producto no existe: $id.")
+        }
+
+        return modificarPedido(pedidoId) {
+            it.editar(
+                cliente, seleccion, notas,
+                preferenciasEntrega, entregaEstimadaMillis
+            )
+        }
     }
 }

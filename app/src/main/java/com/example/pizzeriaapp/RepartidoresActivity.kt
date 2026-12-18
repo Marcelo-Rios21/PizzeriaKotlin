@@ -43,8 +43,12 @@ class RepartidoresActivity : ActivityPersonal() {
                         pedidos = pedidos,
                         onNombre = vm::cambiarNombre,
                         onContacto = vm::cambiarContacto,
+                        onEditar = vm::editarRepartidor,
+                        onEliminar = vm::eliminarRepartidor,
+                        onCancelarEdicion = vm::cancelarEdicion,
                         onRegistrar = vm::registrarRepartidor,
-                        onDespacho = vm::actualizarDespacho
+                        onDespacho = vm::actualizarDespacho,
+                        onAsignar = vm::asignarRepartidor
                     )
                 }
             }

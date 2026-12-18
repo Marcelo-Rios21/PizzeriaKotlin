@@ -18,6 +18,7 @@ class PizzeriaRepositorioLocal : PizzeriaRepositorio {
 
     private val registro = RegistroPizzeria()
     private val bloqueo = Any()
+    private var ultimoRepartidorId = 0
 
     private val _repartidores = MutableStateFlow<
         List<com.example.pizzeriaapp.model.Repartidor>
@@ -39,7 +40,7 @@ class PizzeriaRepositorioLocal : PizzeriaRepositorio {
 
             _repartidores.value =
                 java.util.Collections.unmodifiableList(
-                    _repartidores.value + repartidor
+                    _repartidores.value + repartidor.conId(++ultimoRepartidorId)
                 )
         }
     }
@@ -89,14 +90,18 @@ class PizzeriaRepositorioLocal : PizzeriaRepositorio {
         clienteId: Int,
         productoIds: List<Int>,
         notas: String?,
-        fecha: LocalDate
+        fecha: LocalDate,
+        preferenciasEntrega: String?,
+        entregaEstimadaMillis: Long?
     ): Pedido {
         return synchronized(bloqueo) {
             val pedido = registro.registrarPedido(
                 clienteId = clienteId,
                 productoIds = productoIds,
                 notas = notas,
-                fecha = fecha
+                fecha = fecha,
+                preferenciasEntrega = preferenciasEntrega,
+                entregaEstimadaMillis = entregaEstimadaMillis
             )
 
             actualizarPedidos()
@@ -119,11 +124,126 @@ class PizzeriaRepositorioLocal : PizzeriaRepositorio {
         actualizado
     }
 
+    private val _archivados = MutableStateFlow<List<Pedido>>(emptyList())
+
+    override val pedidosArchivados = _archivados.asStateFlow()
+
     private fun actualizarPedidos() {
+        _archivados.value = registro.listarArchivados()
         _pedidos.value = registro.listarPedidos()
     }
 
     private fun actualizarResumen() {
         _resumen.value = registro.resumen()
+    }
+
+    override suspend fun actualizarCliente(cliente: Cliente) {
+        synchronized(bloqueo) {
+            registro.actualizarCliente(cliente)
+            _clientes.value = registro.listarClientes()
+            actualizarResumen()
+        }
+    }
+
+    override suspend fun eliminarCliente(id: Int) {
+        synchronized(bloqueo) {
+            registro.eliminarCliente(id)
+            _clientes.value = registro.listarClientes()
+            actualizarResumen()
+        }
+    }
+
+    override suspend fun actualizarProducto(producto: Producto) {
+        synchronized(bloqueo) {
+            registro.actualizarProducto(producto)
+            _productos.value = registro.listarProductos()
+        }
+    }
+
+    override suspend fun eliminarProducto(id: Int) {
+        synchronized(bloqueo) {
+            registro.eliminarProducto(id)
+            _productos.value = registro.listarProductos()
+        }
+    }
+
+    override suspend fun actualizarRepartidor(
+        repartidor: com.example.pizzeriaapp.model.Repartidor
+    ) {
+        synchronized(bloqueo) {
+            require(repartidor.nombre.isNotBlank() &&
+                repartidor.contacto.isNotBlank()) {
+                "Completa los datos del repartidor."
+            }
+
+            require(_repartidores.value.any {
+                it.posicion == repartidor.posicion
+            }) {
+                "El repartidor no existe."
+            }
+
+            _repartidores.value =
+                java.util.Collections.unmodifiableList(
+                    _repartidores.value.map {
+                        if (it.posicion == repartidor.posicion)
+                            repartidor else it
+                    }
+                )
+        }
+    }
+
+    override suspend fun eliminarRepartidor(id: Int) {
+        synchronized(bloqueo) {
+            require(_repartidores.value.any { it.posicion == id }) {
+                "El repartidor no existe."
+            }
+
+            _repartidores.value =
+                java.util.Collections.unmodifiableList(
+                    _repartidores.value.filterNot { it.posicion == id }
+                )
+        }
+    }
+
+    override suspend fun editarPedido(
+        pedidoId: Int,
+        clienteId: Int,
+        productoIds: List<Int>,
+        notas: String?,
+        preferenciasEntrega: String?,
+        entregaEstimadaMillis: Long?
+    ): Pedido = synchronized(bloqueo) {
+        registro.editarPedido(
+            pedidoId, clienteId, productoIds, notas,
+            preferenciasEntrega, entregaEstimadaMillis
+        ).also {
+            actualizarPedidos()
+        }
+    }
+
+    override suspend fun asignarRepartidor(
+        pedidoId: Int,
+        repartidorId: Int
+    ): Pedido = synchronized(bloqueo) {
+        val repartidor = _repartidores.value.firstOrNull {
+            it.posicion == repartidorId
+        } ?: throw IllegalArgumentException("El repartidor no existe.")
+
+        registro.modificarPedido(pedidoId) {
+            it.asignarRepartidor(repartidor)
+        }.also {
+            actualizarPedidos()
+        }
+    }
+
+    override suspend fun eliminarPedido(
+        pedidoId: Int
+    ): Pedido = synchronized(bloqueo) {
+        registro.modificarPedido(pedidoId) {
+            it.eliminar()
+        }.also {
+            actualizarPedidos()
+            actualizarResumen()
+        }
     }
 }

@@ -12,7 +12,9 @@ data class EstadoCliente(
     val direccion: String = "",
     val telefono: String = "",
     val correo: String = "",
-    val mensaje: String? = null
+    val mensaje: String? = null,
+    val preferenciasCompra: String = "",
+    val idEdicion: Int? = null
 )
 
 class RegistroViewModel(
@@ -25,7 +27,9 @@ class RegistroViewModel(
             nombre = estadoGuardado["nombre"] ?: "",
             direccion = estadoGuardado["direccion"] ?: "",
             telefono = estadoGuardado["telefono"] ?: "",
-            correo = estadoGuardado["correo"] ?: ""
+            correo = estadoGuardado["correo"] ?: "",
+            preferenciasCompra = estadoGuardado["preferenciasCompra"] ?: "",
+            idEdicion = estadoGuardado["idEdicion"]
         )
     )
 
@@ -41,6 +45,8 @@ class RegistroViewModel(
         estadoGuardado["direccion"] = estado.direccion
         estadoGuardado["telefono"] = estado.telefono
         estadoGuardado["correo"] = estado.correo
+        estadoGuardado["preferenciasCompra"] = estado.preferenciasCompra
+        estadoGuardado["idEdicion"] = estado.idEdicion
 
         _cliente.value = estado
     }
@@ -77,14 +83,22 @@ class RegistroViewModel(
                 nombre = estado.nombre.trim(),
                 direccion = estado.direccion.trim(),
                 telefono = estado.telefono.trim(),
-                correo = estado.correo.trim()
+                correo = estado.correo.trim(),
+                preferenciasCompra = estado.preferenciasCompra.trim(),
+                id = estado.idEdicion ?: 0
             )
 
-            repositorio.registrarCliente(cliente)
+            if (estado.idEdicion == null) {
+                repositorio.registrarCliente(cliente)
+            } else {
+                repositorio.actualizarCliente(cliente)
+            }
 
             actualizarCliente(
                 EstadoCliente(
-                    mensaje = "Cliente registrado."
+                    mensaje = if (estado.idEdicion == null)
+                        "Cliente registrado."
+                    else "Cliente actualizado."
                 )
             )
         } catch (error: CancellationException) {
@@ -111,4 +125,45 @@ class RegistroViewModel(
         )
     }
 
+    fun cambiarPreferencias(valor: String) {
+        actualizarCliente(estadoCliente().copy(
+            preferenciasCompra = valor
+        ))
+    }
+
+    fun editarCliente(cliente: Cliente) {
+        if (ocupado.value) return
+        actualizarCliente(EstadoCliente(
+            nombre = cliente.nombre,
+            direccion = cliente.direccion,
+            telefono = cliente.telefono,
+            correo = cliente.correo,
+            preferenciasCompra = cliente.preferenciasCompra,
+            idEdicion = cliente.id
+        ))
+    }
+
+    fun cancelarEdicion() {
+        actualizarCliente(EstadoCliente())
+    }
+
+    fun eliminarCliente(id: Int) = ejecutar {
+        try {
+            repositorio.eliminarCliente(id)
+
+            val actual = estadoCliente()
+
+            actualizarCliente(
+                if (actual.idEdicion == id)
+                    EstadoCliente(mensaje = "Cliente eliminado.")
+                else actual.copy(mensaje = "Cliente eliminado.")
+            )
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            actualizarCliente(estadoCliente().copy(
+                mensaje = "No se pudo eliminar el cliente."
+            ))
+        }
+    }
 }

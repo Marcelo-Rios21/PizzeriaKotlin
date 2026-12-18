@@ -36,6 +36,7 @@ class PedidosActivity : ActivityPersonal() {
                     val clientes by vm.clientesRegistrados.collectAsState()
                     val productos by vm.productosRegistrados.collectAsState()
                     val pedidos by vm.pedidosRegistrados.collectAsState()
+                    val archivados by vm.pedidosArchivados.collectAsState()
                     val seleccion by vm.seleccionPedido.observeAsState(
                         EstadoSeleccionPedido()
                     )
@@ -45,6 +46,7 @@ class PedidosActivity : ActivityPersonal() {
                         clientes = clientes,
                         productos = productos,
                         pedidos = pedidos,
+                        archivados = archivados,
                         seleccion = seleccion,
                         mensaje = mensaje,
                         errorSeleccion = validarSeleccionPedido(
@@ -56,7 +58,12 @@ class PedidosActivity : ActivityPersonal() {
                         onNotasChange = vm::cambiarNotas,
                         onRegistrar = vm::registrarPedido,
                         onActualizar = vm::actualizarEstado,
-                        onCancelar = vm::cancelarPedido
+                        onCancelar = vm::cancelarPedido,
+                        onEditar = vm::editarPedido,
+                        onCancelarEdicion = vm::cancelarEdicion,
+                        onEliminar = vm::eliminarPedido,
+                        onPreferenciasChange = vm::cambiarPreferencias,
+                        onEntregaChange = vm::cambiarEntrega
                     )
                 }
             }

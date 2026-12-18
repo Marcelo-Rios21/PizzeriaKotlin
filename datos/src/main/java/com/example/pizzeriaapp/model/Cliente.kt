@@ -5,7 +5,8 @@ class Cliente(
     val direccion: String,
     telefono: String,
     val correo: String,
-    val id: Int = 0
+    val id: Int = 0,
+    val preferenciasCompra: String = ""
 ) : Usuario(nombre, telefono) {
 
     init {
@@ -24,12 +25,21 @@ class Cliente(
         if (this === other) return true
         if (other !is Cliente) return false
 
-        return nombre == other.nombre && correo == other.correo
+        return id == other.id &&
+            nombre == other.nombre &&
+            correo == other.correo &&
+            direccion == other.direccion &&
+            telefono == other.telefono &&
+            preferenciasCompra == other.preferenciasCompra
     }
 
     override fun hashCode(): Int {
         var resultado = nombre.hashCode()
         resultado = 31 * resultado + correo.hashCode()
+        resultado = 31 * resultado + id
+        resultado = 31 * resultado + direccion.hashCode()
+        resultado = 31 * resultado + telefono.hashCode()
+        resultado = 31 * resultado + preferenciasCompra.hashCode()
         return resultado
     }
 
@@ -42,4 +52,13 @@ class Cliente(
     override fun mostrarContacto(): String {
         return "$nombre - Telefono: $telefono - Correo: $correo"
     }
+
+    fun conId(nuevoId: Int): Cliente = Cliente(
+        nombre = nombre,
+        direccion = direccion,
+        telefono = telefono,
+        correo = correo,
+        id = nuevoId,
+        preferenciasCompra = preferenciasCompra
+    )
 }

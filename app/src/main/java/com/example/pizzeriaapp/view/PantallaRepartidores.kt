@@ -3,6 +3,13 @@ package com.example.pizzeriaapp.view
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
@@ -16,13 +23,30 @@ fun PantallaRepartidores(
     pedidos: List<Pedido>,
     onNombre: (String) -> Unit,
     onContacto: (String) -> Unit,
+    onEditar: (Repartidor) -> Unit,
+    onEliminar: (Int) -> Unit,
+    onCancelarEdicion: () -> Unit,
     onRegistrar: () -> Unit,
-    onDespacho: (Int, EstadoPedido) -> Unit
+    onDespacho: (Int, EstadoPedido) -> Unit,
+    onAsignar: (Int, Int) -> Unit
 ) {
-    ContenidoPantalla {
+    val desplazamiento = rememberScrollState()
+
+    LaunchedEffect(estado.idEdicion) {
+        if (estado.idEdicion != null) {
+            desplazamiento.animateScrollTo(0)
+        }
+    }
+
+    var pendiente by rememberSaveable {
+        mutableStateOf<Int?>(null)
+    }
+
+    ContenidoPantalla(desplazamiento = desplazamiento) {
 
         Text(
-            "Registrar repartidor",
+            if (estado.idEdicion == null)
+                "Registrar repartidor" else "Editar repartidor",
             style = MaterialTheme.typography.titleLarge
         )
 
@@ -46,7 +70,20 @@ fun PantallaRepartidores(
             enabled = estado.nombre.isNotBlank() &&
                 estado.contacto.isNotBlank()
         ) {
-            Text("Registrar repartidor")
+            Text(if (estado.idEdicion == null)
+                "Registrar repartidor"
+            else "Guardar cambios")
+        }
+
+        if (estado.idEdicion != null) {
+            Text("Editando registro #${estado.idEdicion}")
+
+            OutlinedButton(
+                onClick = onCancelarEdicion,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Cancelar edicion")
+            }
         }
 
         MensajePantalla(estado.mensaje)
@@ -56,15 +93,43 @@ fun PantallaRepartidores(
             style = MaterialTheme.typography.titleLarge
         )
 
-        if (repartidores.isEmpty()) {
-            Text("No hay repartidores registrados.")
+        val (consulta, descendente) = FiltroCatalogo()
+
+        val filtrados = repartidores.filter {
+            it.nombre.contains(consulta, ignoreCase = true) ||
+                it.contacto.contains(consulta, ignoreCase = true)
+        }.sortedBy { it.nombre.lowercase() }
+
+        val visibles = if (descendente) filtrados.reversed() else filtrados
+
+        repartidores.firstOrNull {
+            it.posicion == pendiente
+        }?.let { repartidor ->
+            ConfirmarEliminacion(
+                nombre = repartidor.nombre,
+                cancelar = { pendiente = null },
+                confirmar = {
+                    pendiente = null
+                    onEliminar(repartidor.posicion)
+                }
+            )
         }
 
-        repartidores.forEach { repartidor ->
+        if (visibles.isEmpty()) {
+            Text(if (repartidores.isEmpty()) "No hay repartidores registrados."
+                else "No hay coincidencias.")
+        }
+
+        visibles.forEach { repartidor ->
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp)) {
                     Text(repartidor.nombre)
                     Text(repartidor.contacto)
+
+                    AccionesCatalogo(
+                        editar = { onEditar(repartidor) },
+                        eliminar = { pendiente = repartidor.posicion }
+                    )
                 }
             }
         }
@@ -77,7 +142,8 @@ fun PantallaRepartidores(
         )
 
         val despachos = pedidos.filter {
-            it.estado == EstadoPedido.EN_PREPARACION ||
+            it.estado == EstadoPedido.PENDIENTE ||
+                it.estado == EstadoPedido.EN_PREPARACION ||
                 it.estado == EstadoPedido.EN_CAMINO
         }
 
@@ -95,6 +161,12 @@ fun PantallaRepartidores(
                     Text(pedido.cliente.nombre)
                     Text("Estado: ${pedido.estado.etiqueta}")
 
+                    SelectorRepartidor(
+                        pedido = pedido,
+                        repartidores = repartidores,
+                        asignar = { onAsignar(pedido.id, it) }
+                    )
+
                     val destino = if (
                         pedido.estado == EstadoPedido.EN_PREPARACION
                     ) {
@@ -108,7 +180,8 @@ fun PantallaRepartidores(
                             onDespacho(pedido.id, destino)
                         },
                         modifier = Modifier.fillMaxWidth()
-                            .testTag("despacho-${pedido.id}")
+                            .testTag("despacho-${pedido.id}"),
+                        enabled = pedido.estado != EstadoPedido.PENDIENTE
                     ) {
                         Text(destino.etiqueta)
                     }

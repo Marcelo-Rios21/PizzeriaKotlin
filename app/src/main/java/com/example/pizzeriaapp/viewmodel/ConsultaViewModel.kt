@@ -10,7 +10,11 @@ import com.example.pizzeriaapp.repository.ProductoRepositorio
 data class EstadoProducto(
     val nombre: String = "",
     val precio: String = "",
-    val mensaje: String? = null
+    val mensaje: String? = null,
+    val categoria: String = "pizza",
+    val tamano: String = "Mediana",
+    val ingredientes: String = "",
+    val idEdicion: Int? = null
 )
 
 class ConsultaViewModel(
@@ -21,7 +25,11 @@ class ConsultaViewModel(
     private val _producto = MutableLiveData(
         EstadoProducto(
             nombre = estadoGuardado["nombre"] ?: "",
-            precio = estadoGuardado["precio"] ?: ""
+            precio = estadoGuardado["precio"] ?: "",
+            categoria = estadoGuardado["categoria"] ?: "pizza",
+            tamano = estadoGuardado["tamano"] ?: "Mediana",
+            ingredientes = estadoGuardado["ingredientes"] ?: "",
+            idEdicion = estadoGuardado["idEdicion"]
         )
     )
 
@@ -35,6 +43,10 @@ class ConsultaViewModel(
     private fun actualizarProducto(estado: EstadoProducto) {
         estadoGuardado["nombre"] = estado.nombre
         estadoGuardado["precio"] = estado.precio
+        estadoGuardado["categoria"] = estado.categoria
+        estadoGuardado["tamano"] = estado.tamano
+        estadoGuardado["ingredientes"] = estado.ingredientes
+        estadoGuardado["idEdicion"] = estado.idEdicion
 
         _producto.value = estado
     }
@@ -80,14 +92,23 @@ class ConsultaViewModel(
             val producto = Producto(
                 nombre = estado.nombre.trim(),
                 precio = precio,
-                ingredientes = emptyMap()
+                ingredientes = interpretarIngredientes(estado.ingredientes),
+                categoria = estado.categoria.trim(),
+                tamano = estado.tamano.trim(),
+                id = estado.idEdicion ?: 0
             )
 
-            repositorio.registrarProducto(producto)
+            if (estado.idEdicion == null) {
+                repositorio.registrarProducto(producto)
+            } else {
+                repositorio.actualizarProducto(producto)
+            }
 
             actualizarProducto(
                 EstadoProducto(
-                    mensaje = "Producto registrado."
+                    mensaje = if (estado.idEdicion == null)
+                        "Producto registrado."
+                    else "Producto actualizado."
                 )
             )
         } catch (error: CancellationException) {
@@ -112,5 +133,85 @@ class ConsultaViewModel(
         actualizarProducto(
             estadoProducto().copy(mensaje = null)
         )
+    }
+
+    fun cambiarCategoria(valor: String) {
+        actualizarProducto(estadoProducto().copy(categoria = valor))
+    }
+
+    fun cambiarTamano(valor: String) {
+        actualizarProducto(estadoProducto().copy(tamano = valor))
+    }
+
+    fun cambiarIngredientes(valor: String) {
+        actualizarProducto(estadoProducto().copy(ingredientes = valor))
+    }
+
+    private fun interpretarIngredientes(
+        texto: String
+    ): Map<String, Int> {
+        if (texto.isBlank()) return emptyMap()
+
+        val ingredientes = texto.split(",").map { elemento ->
+            val partes = elemento.split(":", limit = 2)
+
+            require(partes.size == 2 && partes[0].isNotBlank()) {
+                "Formato de ingredientes: Queso:2, Tomate:1."
+            }
+
+            val cantidad = partes[1].trim().toIntOrNull()
+
+            require(cantidad != null && cantidad > 0) {
+                "La cantidad de cada ingrediente debe ser positiva."
+            }
+
+            partes[0].trim() to cantidad
+        }
+
+        require(ingredientes.map {
+            it.first.lowercase()
+        }.distinct().size == ingredientes.size) {
+            "No repitas ingredientes."
+        }
+
+        return ingredientes.toMap()
+    }
+
+    fun editarProducto(producto: Producto) {
+        if (ocupado.value) return
+
+        actualizarProducto(EstadoProducto(
+            nombre = producto.nombre,
+            precio = producto.precio.toString(),
+            categoria = producto.categoria,
+            tamano = producto.tamano,
+            ingredientes = producto.ingredientes.entries
+                .joinToString(", ") { "${it.key}:${it.value}" },
+            idEdicion = producto.id
+        ))
+    }
+
+    fun cancelarEdicion() {
+        actualizarProducto(EstadoProducto())
+    }
+
+    fun eliminarProducto(id: Int) = ejecutar {
+        try {
+            repositorio.eliminarProducto(id)
+
+            val actual = estadoProducto()
+
+            actualizarProducto(
+                if (actual.idEdicion == id)
+                    EstadoProducto(mensaje = "Producto eliminado.")
+                else actual.copy(mensaje = "Producto eliminado.")
+            )
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            actualizarProducto(estadoProducto().copy(
+                mensaje = "No se pudo eliminar el producto."
+            ))
+        }
     }
 }

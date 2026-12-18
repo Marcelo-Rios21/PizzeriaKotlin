@@ -210,7 +210,7 @@ class PedidoTest {
 
         // Los datos personales son iguales,
         // pero representan registros diferentes.
-        assertEquals(clienteA, clienteB)
+        assertFalse(clienteA == clienteB)
 
         val primero = Pedido(
             id = 1,
