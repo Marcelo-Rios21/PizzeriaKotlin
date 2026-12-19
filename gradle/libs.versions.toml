@@ -1,4 +1,5 @@
 [versions]
+workManager = "2.10.2"
 firebaseBom = "34.7.0"
 googleServices = "4.6.0"
 archCoreTesting = "2.2.0"
@@ -14,6 +15,7 @@ composeBom = "2026.02.01"
 coroutines = "1.10.2"
 
 [libraries]
+androidx-work-runtime-ktx = { module = "androidx.work:work-runtime-ktx", version.ref = "workManager" }
 kotlinx-coroutines-play-services = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-play-services", version.ref = "coroutines" }
 firebase-bom = { module = "com.google.firebase:firebase-bom", version.ref = "firebaseBom" }
 firebase-auth = { module = "com.google.firebase:firebase-auth" }

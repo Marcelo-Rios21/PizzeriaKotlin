@@ -15,6 +15,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
+import com.google.firebase.firestore.Source
 
 class PizzeriaRepositorioFirebase(
     private val autenticacion: AutenticacionRepositorio,
@@ -371,6 +375,8 @@ class PizzeriaRepositorioFirebase(
                 entregaEstimadaMillis = entregaEstimadaMillis
             ).registrarCreacion(actorActual())
 
+            publicarPortal(transaccion, pedido)
+
             pedido to MapeadorFirestore.pedido(pedido)
         }
     }
@@ -408,6 +414,8 @@ class PizzeriaRepositorioFirebase(
                     "historial" to MapeadorFirestore.historial(actualizado)
                 )
             )
+
+            publicarPortal(transaccion, actualizado)
 
             actualizado
 
@@ -528,6 +536,8 @@ class PizzeriaRepositorioFirebase(
                 )
             )
 
+            publicarPortal(transaccion, actualizado)
+
             actualizado
         }.await()
     }
@@ -597,5 +607,262 @@ class PizzeriaRepositorioFirebase(
         pedidoId: Int
     ): Pedido = modificarPedido(pedidoId) { _, pedido, actor ->
         pedido.eliminar(actor) to mapOf("eliminado" to true)
+    }
+
+    private fun publicarPortal(
+        transaccion: Transaction,
+        pedido: Pedido
+    ) {
+        val referencia = db.collection("pedidosPortal")
+            .document(pedido.id.toString())
+
+        transaccion.set(
+            referencia,
+            MapeadorPortal.documento(PedidoPortal.desde(pedido))
+        )
+    }
+
+    private fun sesionClienteVigente(
+        usuario: SesionUsuario
+    ): Boolean {
+        val actual = (
+            autenticacion.sesion.value as? EstadoSesion.Autenticada
+        )?.usuario
+
+        return actual == usuario &&
+            usuario.rol == RolUsuario.CLIENTE
+    }
+
+    override fun observarPortal(
+        usuario: SesionUsuario
+    ): Flow<EstadoPortal> = callbackFlow {
+
+        if (!sesionClienteVigente(usuario)) {
+            trySend(EstadoPortal.SinAcceso)
+            close()
+            return@callbackFlow
+        }
+
+        val clienteId = usuario.clienteId
+
+        if (clienteId == null || clienteId <= 0) {
+            trySend(EstadoPortal.SinVinculo)
+            close()
+            return@callbackFlow
+        }
+
+        trySend(EstadoPortal.Cargando)
+
+        val observador = db.collection("pedidosPortal")
+            .whereEqualTo("clienteId", clienteId)
+            .addSnapshotListener(MetadataChanges.INCLUDE) { snapshot, error ->
+
+                if (!sesionClienteVigente(usuario)) {
+                    trySend(EstadoPortal.SinAcceso)
+                    close()
+                    return@addSnapshotListener
+                }
+
+                if (error != null) {
+                    trySend(EstadoPortal.Error(
+                        "No fue posible consultar tus pedidos."
+                    ))
+                    close()
+                    return@addSnapshotListener
+                }
+
+                if (
+                    snapshot == null ||
+                    snapshot.metadata.isFromCache ||
+                    snapshot.metadata.hasPendingWrites()
+                ) {
+                    return@addSnapshotListener
+                }
+
+                try {
+                    val pedidos = snapshot.documents.map {
+                        MapeadorPortal.pedido(requireNotNull(it.data))
+                    }.filter {
+                        it.clienteId == clienteId
+                    }.sortedByDescending {
+                        it.id
+                    }
+
+                    trySend(
+                        EstadoPortal.Disponible(
+                            uid = usuario.uid,
+                            clienteId = clienteId,
+                            pedidos = Collections.unmodifiableList(pedidos)
+                        )
+                    )
+                } catch (_: Exception) {
+                    trySend(EstadoPortal.Error(
+                        "No se pudieron interpretar los pedidos."
+                    ))
+                    close()
+                }
+            }
+
+        awaitClose {
+            observador.remove()
+        }
+    }
+
+    override suspend fun sincronizarPortal(): Int {
+        validarAcceso()
+
+        val documentos = db.collection("pedidos")
+            .get(Source.SERVER)
+            .await()
+            .documents
+
+        var actualizados = 0
+
+        for (documento in documentos) {
+            validarAcceso()
+
+            val modificado = db.runTransaction { transaccion ->
+
+                val original = transaccion.get(documento.reference).data
+                    ?: return@runTransaction false
+
+                val pedido = MapeadorFirestore.pedido(original)
+                val esperado = PedidoPortal.desde(pedido)
+
+                val referencia = db.collection("pedidosPortal")
+                    .document(pedido.id.toString())
+
+                val existente = transaccion.get(referencia)
+
+                val registrado = existente.data?.let {
+                    runCatching {
+                        MapeadorPortal.pedido(it)
+                    }.getOrNull()
+                }
+
+                if (registrado == esperado) {
+                    false
+                } else {
+                    publicarPortal(transaccion, pedido)
+                    true
+                }
+            }.await()
+
+            if (modificado) actualizados++
+        }
+
+        return actualizados
+    }
+
+    private fun sesionPromocionesVigente(
+        usuario: SesionUsuario
+    ): Boolean {
+        val actual = (
+            autenticacion.sesion.value as? EstadoSesion.Autenticada
+        )?.usuario
+
+        return actual == usuario &&
+            (
+                usuario.rol == RolUsuario.PERSONAL ||
+                (
+                    usuario.rol == RolUsuario.CLIENTE &&
+                        (usuario.clienteId ?: 0) > 0
+                )
+            )
+    }
+
+    override fun observarPromociones(
+        usuario: SesionUsuario
+    ): Flow<EstadoPromociones> = callbackFlow {
+
+        if (!sesionPromocionesVigente(usuario)) {
+            trySend(EstadoPromociones.SinAcceso)
+            close()
+            return@callbackFlow
+        }
+
+        trySend(EstadoPromociones.Cargando)
+
+        val coleccion = db.collection("promociones")
+
+        val consulta =
+            if (usuario.rol == RolUsuario.PERSONAL) coleccion
+            else coleccion.whereEqualTo("activa", true)
+
+        val observador = consulta.addSnapshotListener(
+            MetadataChanges.INCLUDE
+        ) { snapshot, error ->
+
+            if (!sesionPromocionesVigente(usuario)) {
+                trySend(EstadoPromociones.SinAcceso)
+                close()
+                return@addSnapshotListener
+            }
+
+            if (error != null) {
+                trySend(EstadoPromociones.Error(
+                    "No se pudieron consultar las promociones."
+                ))
+                close()
+                return@addSnapshotListener
+            }
+
+            if (
+                snapshot == null ||
+                snapshot.metadata.isFromCache ||
+                snapshot.metadata.hasPendingWrites()
+            ) {
+                return@addSnapshotListener
+            }
+
+            try {
+                val promociones = snapshot.documents.map {
+                    MapeadorPromocion.promocion(
+                        requireNotNull(it.data)
+                    )
+                }.sortedByDescending { it.inicioMillis }
+
+                trySend(EstadoPromociones.Disponible(
+                    usuario.uid,
+                    Collections.unmodifiableList(promociones)
+                ))
+            } catch (_: Exception) {
+                trySend(EstadoPromociones.Error(
+                    "Los datos de promociones no son validos."
+                ))
+                close()
+            }
+        }
+
+        awaitClose {
+            observador.remove()
+        }
+    }
+
+    override suspend fun publicarPromocion(
+        titulo: String,
+        mensaje: String,
+        dias: Int
+    ) {
+        validarAcceso()
+
+        val referencia = db.collection("promociones").document()
+
+        val promocion = PromocionPortal.crear(
+            referencia.id, titulo, mensaje, dias
+        )
+
+        referencia.set(
+            MapeadorPromocion.documento(promocion)
+        ).await()
+    }
+
+    override suspend fun desactivarPromocion(id: String) {
+        validarAcceso()
+
+        db.collection("promociones")
+            .document(id)
+            .update("activa", false)
+            .await()
     }
 }

@@ -69,6 +69,14 @@ class RepartidoresViewModelTest : EntornoViewModelTest() {
             repo, repo, SavedStateHandle()
         )
 
+        repo.registrarRepartidor(
+            com.example.pizzeriaapp.model.Repartidor(
+                "Luis Soto", "12345678"
+            )
+        )
+
+        repo.asignarRepartidor(pedido.id, 1)
+
         vm.actualizarDespacho(pedido.id, EstadoPedido.EN_CAMINO)
         dispatcher.scheduler.runCurrent()
 

@@ -52,7 +52,7 @@ class ModeloAndroidTest {
             EstadoPedido.EN_PREPARACION
         )
 
-        val enCamino = repartidor.entregarPedido(preparado)
+        val enCamino = repartidor.conId(1).entregarPedido(preparado)
 
         assertEquals(
             EstadoPedido.PENDIENTE,

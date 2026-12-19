@@ -83,6 +83,14 @@ class PizzeriaRepositorioLocalTest {
             EstadoPedido.EN_PREPARACION
         )
 
+        local.registrarRepartidor(
+            com.example.pizzeriaapp.model.Repartidor(
+                "Luis", "12345678"
+            )
+        )
+
+        local.asignarRepartidor(inicial.id, 1)
+
         val enCamino = pedidos.actualizarEstadoPedido(
             inicial.id,
             EstadoPedido.EN_CAMINO

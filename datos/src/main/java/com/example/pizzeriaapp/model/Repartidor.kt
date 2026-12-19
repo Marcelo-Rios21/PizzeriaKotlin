@@ -11,7 +11,7 @@ class Repartidor(
     }
 
     fun entregarPedido(pedido: Pedido): Pedido =
-        pedido.cambiarEstado(EstadoPedido.EN_CAMINO)
+        pedido.asignarRepartidor(this).cambiarEstado(EstadoPedido.EN_CAMINO)
 
     fun conId(nuevoId: Int): Repartidor =
         Repartidor(nombre, contacto, nuevoId)

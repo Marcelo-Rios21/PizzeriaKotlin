@@ -7,6 +7,14 @@ import com.example.pizzeriaapp.model.EstadoPedido
 import com.example.pizzeriaapp.model.Producto
 import com.example.pizzeriaapp.model.ResumenPizzeria
 import java.time.LocalDate
+import com.example.pizzeriaapp.model.SesionUsuario
+import com.example.pizzeriaapp.model.RolUsuario
+import com.example.pizzeriaapp.model.PedidoPortal
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import com.example.pizzeriaapp.model.PromocionPortal
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -244,6 +252,87 @@ class PizzeriaRepositorioLocal : PizzeriaRepositorio {
         }.also {
             actualizarPedidos()
             actualizarResumen()
+        }
+    }
+
+    override fun observarPortal(
+        usuario: SesionUsuario
+    ): Flow<EstadoPortal> {
+        if (usuario.rol != RolUsuario.CLIENTE) {
+            return flowOf(EstadoPortal.SinAcceso)
+        }
+
+        val clienteId = usuario.clienteId
+
+        if (clienteId == null || clienteId <= 0) {
+            return flowOf(EstadoPortal.SinVinculo)
+        }
+
+        return combine(
+            pedidosRegistrados,
+            pedidosArchivados
+        ) { activos, archivados ->
+
+            val pedidos = (activos + archivados)
+                .filter { it.cliente.id == clienteId }
+                .map { PedidoPortal.desde(it) }
+                .sortedByDescending { it.id }
+
+            EstadoPortal.Disponible(
+                uid = usuario.uid,
+                clienteId = clienteId,
+                pedidos = pedidos
+            )
+        }
+    }
+
+    override suspend fun sincronizarPortal(): Int = 0
+
+    private val _promociones =
+        MutableStateFlow<List<PromocionPortal>>(emptyList())
+
+    override fun observarPromociones(
+        usuario: SesionUsuario
+    ): Flow<EstadoPromociones> {
+        if (
+            usuario.rol != RolUsuario.PERSONAL &&
+            (usuario.clienteId ?: 0) <= 0
+        ) {
+            return flowOf(EstadoPromociones.SinAcceso)
+        }
+
+        return _promociones.map { lista ->
+            EstadoPromociones.Disponible(
+                usuario.uid,
+                if (usuario.rol == RolUsuario.PERSONAL)
+                    lista else lista.filter { it.activa }
+            )
+        }
+    }
+
+    override suspend fun publicarPromocion(
+        titulo: String,
+        mensaje: String,
+        dias: Int
+    ) {
+        synchronized(bloqueo) {
+            val promocion = PromocionPortal.crear(
+                java.util.UUID.randomUUID().toString(),
+                titulo, mensaje, dias
+            )
+
+            _promociones.value = _promociones.value + promocion
+        }
+    }
+
+    override suspend fun desactivarPromocion(id: String) {
+        synchronized(bloqueo) {
+            require(_promociones.value.any { it.id == id })
+
+            _promociones.value = _promociones.value.map {
+                if (it.id == id) it.copy(activa = false)
+                else it
+            }
         }
     }
 }

@@ -14,7 +14,9 @@ interface PizzeriaRepositorio :
     ProductoRepositorio,
     PedidoRepositorio,
     RepartidorRepositorio,
-    ResumenRepositorio {
+    ResumenRepositorio,
+    PortalRepositorio,
+    PromocionesRepositorio {
 
     val estadoDatos: StateFlow<EstadoDatos>
 }

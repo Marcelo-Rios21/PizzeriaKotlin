@@ -30,6 +30,34 @@ class PedidoTest {
     )
 
     @Test
+    fun impideDespachoSinRepartidor() {
+        val preparado = Pedido(
+            id = 1,
+            cliente = crearCliente(),
+            productos = listOf(crearPizza()),
+            estado = EstadoPedido.EN_PREPARACION
+        )
+
+        val error = assertThrows(
+            IllegalStateException::class.java
+        ) {
+            preparado.cambiarEstado(EstadoPedido.EN_CAMINO)
+        }
+
+        assertEquals(
+            "Debes asignar un repartidor antes de continuar el despacho.",
+            error.message
+        )
+
+        assertEquals(
+            EstadoPedido.EN_PREPARACION,
+            preparado.estado
+        )
+
+        assertTrue(preparado.historial.isEmpty())
+    }
+
+    @Test
     fun validaTodasLasTransicionesDeEstado() {
         val permitidas = setOf(
             EstadoPedido.PENDIENTE to
@@ -55,7 +83,8 @@ class PedidoTest {
                     id = 1,
                     cliente = crearCliente(),
                     productos = listOf(crearPizza()),
-                    estado = actual
+                    estado = actual,
+                    repartidor = Repartidor("Luis", "12345678", posicion = 1)
                 )
 
                 if ((actual to destino) in permitidas) {
@@ -339,7 +368,7 @@ class PedidoTest {
             EstadoPedido.EN_PREPARACION
         )
 
-        val enCamino = repartidor.entregarPedido(preparado)
+        val enCamino = repartidor.conId(1).entregarPedido(preparado)
 
         assertEquals(
             EstadoPedido.PENDIENTE,

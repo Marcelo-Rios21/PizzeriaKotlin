@@ -100,6 +100,12 @@ class Pedido(
             )
         )
 
+    fun faltaRepartidorPara(destino: EstadoPedido): Boolean =
+        destino in setOf(
+            EstadoPedido.EN_CAMINO,
+            EstadoPedido.ENTREGADO
+        ) && (repartidor?.posicion ?: 0) <= 0
+
     fun cambiarEstado(
         nuevoEstado: EstadoPedido,
         actorUid: String = "LOCAL"
@@ -110,6 +116,10 @@ class Pedido(
 
         check(estado.permiteTransicion(nuevoEstado)) {
             "Transicion no permitida: ${estado.etiqueta} -> ${nuevoEstado.etiqueta}."
+        }
+
+        check(!faltaRepartidorPara(nuevoEstado)) {
+            "Debes asignar un repartidor antes de continuar el despacho."
         }
 
         return copiar(

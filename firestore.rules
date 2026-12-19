@@ -158,6 +158,15 @@ service cloud.firestore {
                 );
         }
 
+        function repartidorDespachoValido(datos) {
+            let repartidor = datos.get('repartidor', null);
+
+            return repartidor is map
+                && repartidor.id is int
+                && repartidor.id > 0
+                && repartidorValido(repartidor);
+        }
+
         function transicionValida() {
             return (
                 (resource.data.estado == 'PENDIENTE'
@@ -186,6 +195,130 @@ service cloud.firestore {
                 );
         }
 
+        function perfilClienteValido(clienteId) {
+            let perfil = get(
+                /databases/$(database)/documents/usuarios/$(request.auth.uid)
+            ).data;
+
+            return perfil.rol == 'CLIENTE'
+                && perfil.activo == true
+                && perfil.clienteId is int
+                && perfil.clienteId == clienteId;
+        }
+
+        function esClienteDelPortal(clienteId) {
+            return request.auth != null
+                && perfilClienteValido(clienteId);
+        }
+
+        function portalCoincide(pedido, portal) {
+            return portal.id == pedido.id
+                && portal.clienteId == pedido.clienteId
+                && portal.fecha == pedido.fecha
+                && portal.estado == pedido.estado
+                && portal.archivado == pedido.get('eliminado', false)
+                && portal.entregaEstimadaMillis ==
+                    pedido.get('entregaEstimadaMillis', null)
+                && portal.preferenciasEntrega ==
+                    pedido.get('preferenciasEntrega', null)
+                && portal.revision ==
+                    pedido.get('historial', []).size();
+        }
+
+        function portalPedidoActualizado(id) {
+            let portal = getAfter(
+                /databases/$(database)/documents/pedidosPortal/$(id)
+            ).data;
+
+            return portalCoincide(request.resource.data, portal);
+        }
+
+        function proyeccionPortalValida(id, datos) {
+            let pedido = getAfter(
+                /databases/$(database)/documents/pedidos/$(id)
+            ).data;
+
+            return datos.keys().hasOnly([
+                    'id', 'clienteId', 'fecha', 'estado',
+                    'productos', 'total', 'preferenciasEntrega',
+                    'entregaEstimadaMillis', 'archivado',
+                    'revision', 'actividad'
+                ])
+                && datos.id is int
+                && id == string(datos.id)
+                && datos.clienteId is int
+                && datos.clienteId > 0
+                && datos.total is number
+                && datos.total >= 0
+                && datos.revision is int
+                && datos.revision >= 0
+                && datos.productos is list
+                && datos.productos.size() > 0
+                && datos.actividad is list
+                && portalCoincide(pedido, datos);
+        }
+
+        function perfilConVinculo() {
+            let perfil = get(
+                /databases/$(database)/documents/usuarios/$(request.auth.uid)
+            ).data;
+
+            return perfil.rol == 'CLIENTE'
+                && perfil.activo == true
+                && perfil.clienteId is int
+                && perfil.clienteId > 0;
+        }
+
+        function esClienteVinculado() {
+            return request.auth != null && perfilConVinculo();
+        }
+
+        function promocionValida(id, datos) {
+            return datos.keys().hasOnly([
+                    'id', 'titulo', 'mensaje',
+                    'inicioMillis', 'finMillis', 'activa'
+                ])
+                && datos.id == id
+                && textoValido(datos.titulo)
+                && datos.titulo.size() <= 80
+                && textoValido(datos.mensaje)
+                && datos.mensaje.size() <= 300
+                && datos.inicioMillis is int
+                && datos.finMillis is int
+                && datos.finMillis > datos.inicioMillis
+                && datos.finMillis <= datos.inicioMillis + 2592000000
+                && datos.activa == true;
+        }
+
+        match /promociones/{id} {
+            allow read: if esPersonal()
+                || (
+                    esClienteVinculado()
+                    && resource.data.activa == true
+                );
+
+            allow create: if esPersonal()
+                && promocionValida(id, request.resource.data);
+
+            allow update: if esPersonal()
+                && resource.data.activa == true
+                && request.resource.data.activa == false
+                && request.resource.data.diff(resource.data)
+                    .affectedKeys().hasOnly(['activa']);
+
+            allow delete: if false;
+        }
+
+        match /pedidosPortal/{id} {
+            allow read: if esPersonal()
+                || esClienteDelPortal(resource.data.clienteId);
+
+            allow create, update: if esPersonal()
+                && proyeccionPortalValida(id, request.resource.data);
+
+            allow delete: if false;
+        }
+
         match /pedidos/{id} {
 
             allow read: if esPersonal();
@@ -196,6 +329,7 @@ service cloud.firestore {
                 && request.resource.data.estado == 'PENDIENTE'
                 && request.resource.data.eliminado == false
                 && request.resource.data.repartidor == null
+                && portalPedidoActualizado(id)
                 && detallesPedidoValidos(request.resource.data)
                 && request.resource.data.historial is list
                 && request.resource.data.historial.size() == 1
@@ -205,10 +339,19 @@ service cloud.firestore {
 
             allow update: if esPersonal()
                 && !resource.data.get('eliminado', false)
+                && portalPedidoActualizado(id)
                 && (
                     (
                         camposPedidoPermitidos(['estado', 'historial'])
                         && transicionValida()
+                        && (
+                            !(request.resource.data.estado in [
+                                'EN_CAMINO', 'ENTREGADO'
+                            ])
+                            || repartidorDespachoValido(
+                                request.resource.data
+                            )
+                        )
                         && anexaEvento('ESTADO')
                     )
                     ||

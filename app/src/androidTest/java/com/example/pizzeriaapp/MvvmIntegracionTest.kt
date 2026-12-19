@@ -342,7 +342,21 @@ class MvvmIntegracionTest {
         esperar("Repartidor registrado.")
 
         compose.onNodeWithTag("despacho-1")
+            .performScrollTo()
+            .assertIsNotEnabled()
+
+        compose.onNodeWithText("Asignar repartidor")
             .performScrollTo().performClick()
+
+        compose.onNodeWithText("#1 - Luis Soto")
+            .performClick()
+
+        esperar("Repartidor asignado.")
+
+        compose.onNodeWithTag("despacho-1")
+            .performScrollTo()
+            .assertIsEnabled()
+            .performClick()
 
         esperar("Despacho actualizado.")
 

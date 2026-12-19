@@ -70,6 +70,38 @@ class SeguimientoPedidosTest {
     }
 
     @Test
+    fun exigeRepartidorAntesDeIniciarDespacho() = runBlocking {
+        val repo = preparar()
+        val pedido = repo.registrarPedido(1, listOf(1))
+
+        val preparado = repo.actualizarEstadoPedido(
+            pedido.id, EstadoPedido.EN_PREPARACION
+        )
+
+        val error = runCatching {
+            repo.actualizarEstadoPedido(
+                pedido.id, EstadoPedido.EN_CAMINO
+            )
+        }.exceptionOrNull()
+
+        org.junit.Assert.assertTrue(error is IllegalStateException)
+
+        val conservado = repo.obtenerPedido(pedido.id)!!
+
+        assertEquals(EstadoPedido.EN_PREPARACION, conservado.estado)
+        assertEquals(preparado.historial, conservado.historial)
+
+        repo.asignarRepartidor(pedido.id, 1)
+
+        val despachado = repo.actualizarEstadoPedido(
+            pedido.id, EstadoPedido.EN_CAMINO
+        )
+
+        assertEquals(EstadoPedido.EN_CAMINO, despachado.estado)
+        assertEquals(1, despachado.repartidor?.posicion)
+    }
+
+    @Test
     fun registraAsignacionYCambiosDeEstado() = runBlocking {
         val repo = preparar()
         val pedido = repo.registrarPedido(1, listOf(1))

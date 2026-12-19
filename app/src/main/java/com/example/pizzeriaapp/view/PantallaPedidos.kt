@@ -360,7 +360,18 @@ fun PantallaPedidos(
                         else pedido.estado.transicionesPermitidas())
                             .filter { it != EstadoPedido.CANCELADO }
                             .forEach { destino ->
+                                val faltaRepartidor =
+                                    pedido.faltaRepartidorPara(destino)
+
+                                if (faltaRepartidor) {
+                                    Text(
+                                        "Debes asignar un repartidor desde Repartidores.",
+                                        color = MaterialTheme.colorScheme.error
+                                    )
+                                }
+
                                 FilledTonalButton(
+                                    enabled = !faltaRepartidor,
                                     onClick = {
                                         onActualizar(pedido.id, destino)
                                     },

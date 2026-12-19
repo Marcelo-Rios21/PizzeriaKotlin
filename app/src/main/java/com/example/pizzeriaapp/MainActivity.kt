@@ -2,6 +2,22 @@ package com.example.pizzeriaapp
 
 import android.content.Intent
 import android.os.Bundle
+import android.Manifest
+import android.os.Build
+import android.provider.Settings
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
+import com.example.pizzeriaapp.avisos.*
+import com.example.pizzeriaapp.repository.EstadoPortal
+import com.example.pizzeriaapp.repository.EstadoPromociones
+import com.example.pizzeriaapp.viewmodel.PromocionesViewModel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flow
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -20,8 +36,16 @@ import com.example.pizzeriaapp.ui.theme.PizzeriaAppTheme
 import com.example.pizzeriaapp.view.*
 import com.example.pizzeriaapp.viewmodel.MainViewModel
 import com.example.pizzeriaapp.viewmodel.SesionViewModel
+import com.example.pizzeriaapp.viewmodel.PortalViewModel
 
 class MainActivity : ComponentActivity() {
+
+    private var permisoAvisos by mutableStateOf(false)
+
+    override fun onResume() {
+        super.onResume()
+        permisoAvisos = GestorAvisos.permitido(this)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -38,6 +62,29 @@ class MainActivity : ComponentActivity() {
             this,
             PizzeriaViewModelFactory(app.repositorio)
         )[MainViewModel::class.java]
+
+        val portalVM = ViewModelProvider(
+            this,
+            PortalViewModel.Factory(
+                app.autenticacion,
+                app.repositorio
+            )
+        )[PortalViewModel::class.java]
+
+        val promocionesVM = ViewModelProvider(
+            this,
+            PromocionesViewModel.Factory(
+                app.autenticacion,
+                app.repositorio,
+                soloCliente = true
+            )
+        )[PromocionesViewModel::class.java]
+
+        val solicitarPermisoAvisos = registerForActivityResult(
+            ActivityResultContracts.RequestPermission()
+        ) {
+            permisoAvisos = GestorAvisos.permitido(this)
+        }
 
         setContent {
 
@@ -74,6 +121,10 @@ class MainActivity : ComponentActivity() {
                         if (actual.usuario.rol == RolUsuario.PERSONAL) {
 
                             val resumen by vm.resumen.collectAsState()
+                            val portalOcupado by portalVM.ocupado.collectAsState()
+
+                            val mensajePortal by
+                                portalVM.mensajeSincronizacion.collectAsState()
                             val estadoDatos by app.repositorio.estadoDatos.collectAsState()
 
                             EstructuraPantalla("Inicio") {
@@ -106,33 +157,133 @@ class MainActivity : ComponentActivity() {
                                             this, RepartidoresActivity::class.java
                                         ))
                                     },
-                                        onCerrarSesion = sesionVM::cerrarSesion
+                                        onCerrarSesion = sesionVM::cerrarSesion,
+                                        onSincronizarPortal = portalVM::sincronizarPortal,
+                                        onPromociones = {
+                                            startActivity(Intent(
+                                                this,
+                                                PromocionesActivity::class.java
+                                            ))
+                                        },
+                                        portalOcupado = portalOcupado,
+                                        mensajePortal = mensajePortal
                                     )
                                 }
                             }
                         } else {
 
-                            EstructuraPantalla("Mi cuenta") {
+                            val estadoPortal by
+                                portalVM.estado.collectAsState()
 
-                                Column(
-                                    Modifier.padding(24.dp),
-                                    verticalArrangement =
-                                        Arrangement.spacedBy(16.dp)
+                            val estadoPromociones by
+                                promocionesVM.estado.collectAsState()
+
+                            val bandeja by
+                                app.gestorAvisos.bandeja.collectAsState()
+
+                            val usuario = actual.usuario
+
+                            LaunchedEffect(
+                                usuario.uid,
+                                usuario.clienteId
+                            ) {
+                                if (
+                                    app.habilitarAvisos &&
+                                    usuario.clienteId != null &&
+                                    !permisoAvisos &&
+                                    Build.VERSION.SDK_INT >=
+                                        Build.VERSION_CODES.TIRAMISU &&
+                                    app.gestorAvisos.marcarSolicitudInicial()
                                 ) {
-                                    Text(
-                                        "Cuenta de cliente",
-                                        style =
-                                            MaterialTheme.typography.headlineSmall
+                                    solicitarPermisoAvisos.launch(
+                                        Manifest.permission.POST_NOTIFICATIONS
                                     )
+                                }
+                            }
 
-                                    Text(actual.usuario.correo)
-
-                                    Button(
-                                        onClick = sesionVM::cerrarSesion
+                            LaunchedEffect(
+                                usuario.uid,
+                                usuario.clienteId
+                            ) {
+                                if (
+                                    app.habilitarAvisos &&
+                                    usuario.clienteId != null
+                                ) {
+                                    lifecycle.repeatOnLifecycle(
+                                        Lifecycle.State.STARTED
                                     ) {
-                                        Text("Cerrar sesion")
+                                        val reloj = flow {
+                                            while (true) {
+                                                emit(
+                                                    System.currentTimeMillis()
+                                                )
+                                                delay(30000L)
+                                            }
+                                        }
+
+                                        combine(
+                                            portalVM.estado,
+                                            promocionesVM.estado,
+                                            reloj
+                                        ) { portal, promociones, ahora ->
+
+                                            Triple(
+                                                portal,
+                                                promociones,
+                                                ahora
+                                            )
+                                        }.collect { (portal, promociones, ahora) ->
+
+                                            val pedidos = (
+                                                portal as? EstadoPortal.Disponible
+                                            )?.takeIf {
+                                                it.uid == usuario.uid &&
+                                                    it.clienteId == usuario.clienteId
+                                            }?.pedidos
+
+                                            val ofertas = (
+                                                promociones as?
+                                                    EstadoPromociones.Disponible
+                                            )?.takeIf {
+                                                it.uid == usuario.uid
+                                            }?.promociones
+
+                                            app.gestorAvisos.procesar(
+                                                usuario,
+                                                pedidos,
+                                                ofertas,
+                                                ahora
+                                            )
+                                        }
                                     }
                                 }
+                            }
+
+                            EstructuraPantalla("Mi cuenta") {
+                                PantallaPortalCliente(
+                                    usuario = actual.usuario,
+                                    estado = estadoPortal,
+                                    onCerrarSesion = sesionVM::cerrarSesion,
+                                    onReintentar = portalVM::reintentar,
+                                    promociones = estadoPromociones,
+                                    avisos = if (
+                                        bandeja.cuenta == claveCuenta(usuario)
+                                    ) bandeja.avisos else emptyList(),
+                                    notificacionesHabilitadas =
+                                        !app.habilitarAvisos || permisoAvisos,
+                                    onConfigurarAvisos = {
+                                        startActivity(
+                                            Intent(
+                                                Settings.ACTION_APP_NOTIFICATION_SETTINGS
+                                            ).putExtra(
+                                                Settings.EXTRA_APP_PACKAGE,
+                                                packageName
+                                            )
+                                        )
+                                    },
+                                    onReintentarPromociones =
+                                        promocionesVM::reintentar
+                                )
                             }
                         }
                     }

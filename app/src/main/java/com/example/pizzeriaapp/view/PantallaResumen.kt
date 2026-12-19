@@ -18,7 +18,11 @@ fun PantallaResumen(
     onProductos: () -> Unit,
     onPedidos: () -> Unit,
     onRepartidores: () -> Unit,
-    onCerrarSesion: (() -> Unit)? = null
+    onCerrarSesion: (() -> Unit)? = null,
+    onSincronizarPortal: (() -> Unit)? = null,
+    portalOcupado: Boolean = false,
+    mensajePortal: String? = null,
+    onPromociones: (() -> Unit)? = null
 ) {
     ContenidoPantalla {
         Column(
@@ -77,6 +81,30 @@ fun PantallaResumen(
 
         FilledTonalButton(onRepartidores, Modifier.fillMaxWidth()) {
             Text("Repartidores")
+        }
+
+        if (onPromociones != null) {
+            FilledTonalButton(
+                onClick = onPromociones,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Promociones")
+            }
+        }
+
+        if (onSincronizarPortal != null) {
+            OutlinedButton(
+                onClick = onSincronizarPortal,
+                enabled = !portalOcupado,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    if (portalOcupado) "Sincronizando portal..."
+                    else "Sincronizar portal de clientes"
+                )
+            }
+
+            MensajePantalla(mensajePortal)
         }
 
         if (onCerrarSesion != null) {

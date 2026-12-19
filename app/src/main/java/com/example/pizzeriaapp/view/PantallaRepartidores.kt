@@ -175,13 +175,24 @@ fun PantallaRepartidores(
                         EstadoPedido.ENTREGADO
                     }
 
+                    val faltaRepartidor =
+                        pedido.estado != EstadoPedido.PENDIENTE &&
+                            pedido.faltaRepartidorPara(destino)
+
+                    if (faltaRepartidor) {
+                        Text(
+                            "Debes asignar un repartidor antes de continuar el despacho.",
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
+
                     Button(
                         onClick = {
                             onDespacho(pedido.id, destino)
                         },
                         modifier = Modifier.fillMaxWidth()
                             .testTag("despacho-${pedido.id}"),
-                        enabled = pedido.estado != EstadoPedido.PENDIENTE
+                        enabled = pedido.estado != EstadoPedido.PENDIENTE && !faltaRepartidor
                     ) {
                         Text(destino.etiqueta)
                     }
