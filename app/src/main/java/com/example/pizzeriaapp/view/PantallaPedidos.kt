@@ -57,39 +57,58 @@ fun PantallaPedidos(
         }
     }
 
-    val fechaBuscada = runCatching {
-        LocalDate.parse(fechaFiltro.trim())
-    }.getOrNull()
+    val fechaBuscada = remember(fechaFiltro) {
+        runCatching {
+            LocalDate.parse(fechaFiltro.trim())
+        }.getOrNull()
+    }
 
     val listaBase = if (verArchivados) archivados else pedidos
 
-    val resultado = listaBase.filter { pedido ->
-        val campos = listOf(
-            pedido.id.toString(),
-            pedido.cliente.nombre,
-            pedido.cliente.telefono,
-            pedido.repartidor?.nombre.orEmpty(),
-            pedido.notas.orEmpty(),
-            pedido.preferenciasEntrega.orEmpty()
-        ) + pedido.productos.map { it.nombre }
+    val visibles = remember(
+        listaBase, busqueda, estadoFiltro, fechaFiltro, recientes
+    ) {
+        val consulta = busqueda.trim()
 
-        (estadoFiltro == null || pedido.estado.name == estadoFiltro) &&
-            (fechaFiltro.isBlank() || pedido.fecha == fechaBuscada) &&
-            campos.any { it.contains(busqueda.trim(), ignoreCase = true) }
-    }.sortedBy { it.id }
+        val resultado = listaBase.filter { pedido ->
+            val coincideEstado =
+                estadoFiltro == null || pedido.estado.name == estadoFiltro
 
-    val visibles = if (recientes) resultado.reversed() else resultado
+            val coincideFecha =
+                fechaFiltro.isBlank() || pedido.fecha == fechaBuscada
+
+            if (!coincideEstado || !coincideFecha) {
+                false
+            } else if (consulta.isEmpty()) {
+                true
+            } else {
+                val campos = listOf(
+                    pedido.id.toString(),
+                    pedido.cliente.nombre,
+                    pedido.cliente.telefono,
+                    pedido.repartidor?.nombre.orEmpty(),
+                    pedido.notas.orEmpty(),
+                    pedido.preferenciasEntrega.orEmpty()
+                )
+
+                campos.any {
+                    it.contains(consulta, ignoreCase = true)
+                } || pedido.productos.any {
+                    it.nombre.contains(consulta, ignoreCase = true)
+                }
+            }
+        }
+
+        if (recientes) {
+            resultado.sortedByDescending { it.id }
+        } else {
+            resultado.sortedBy { it.id }
+        }
+    }
 
     Column(Modifier.fillMaxSize()) {
 
-        if (mensaje != null) {
-            Surface(color = MaterialTheme.colorScheme.secondaryContainer) {
-                Text(
-                    mensaje,
-                    Modifier.fillMaxWidth().padding(12.dp)
-                )
-            }
-        }
+        MensajePantalla(mensaje)
 
         LazyColumn(
             state = desplazamiento,
@@ -324,11 +343,25 @@ fun PantallaPedidos(
                         Text("Estado: ${pedido.estado.etiqueta}")
                         Text("Total: ${pedido.calcularTotal()} CLP")
 
-                        pedido.productos.groupBy { it.id }
-                            .values.forEach { grupo ->
+                        val gruposProductos = remember(pedido.productos) {
+                            pedido.productos.groupBy { it.id }.values.toList()
+                        }
+
+                        gruposProductos.forEach { grupo ->
                                 Text(
                                     "${grupo.size} x ${grupo.first().nombre} (${grupo.first().tamano})"
                                 )
+
+                                val ingredientes = grupo.first()
+                                    .ingredientes.keys.sorted()
+                                    .joinToString(", ")
+
+                                if (ingredientes.isNotEmpty()) {
+                                    Text(
+                                        "Ingredientes: $ingredientes",
+                                        style = MaterialTheme.typography.bodySmall
+                                    )
+                                }
                             }
 
                         pedido.notas?.let {

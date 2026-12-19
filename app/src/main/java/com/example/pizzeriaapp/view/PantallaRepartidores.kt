@@ -3,6 +3,7 @@ package com.example.pizzeriaapp.view
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
@@ -95,12 +96,18 @@ fun PantallaRepartidores(
 
         val (consulta, descendente) = FiltroCatalogo()
 
-        val filtrados = repartidores.filter {
-            it.nombre.contains(consulta, ignoreCase = true) ||
-                it.contacto.contains(consulta, ignoreCase = true)
-        }.sortedBy { it.nombre.lowercase() }
+        val visibles = remember(repartidores, consulta, descendente) {
+            val filtrados = repartidores.filter {
+                it.nombre.contains(consulta, ignoreCase = true) ||
+                    it.contacto.contains(consulta, ignoreCase = true)
+            }
 
-        val visibles = if (descendente) filtrados.reversed() else filtrados
+            if (descendente) {
+                filtrados.sortedByDescending { it.nombre.lowercase() }
+            } else {
+                filtrados.sortedBy { it.nombre.lowercase() }
+            }
+        }
 
         repartidores.firstOrNull {
             it.posicion == pendiente
@@ -141,10 +148,12 @@ fun PantallaRepartidores(
             style = MaterialTheme.typography.titleLarge
         )
 
-        val despachos = pedidos.filter {
-            it.estado == EstadoPedido.PENDIENTE ||
-                it.estado == EstadoPedido.EN_PREPARACION ||
-                it.estado == EstadoPedido.EN_CAMINO
+        val despachos = remember(pedidos) {
+            pedidos.filter {
+                it.estado == EstadoPedido.PENDIENTE ||
+                    it.estado == EstadoPedido.EN_PREPARACION ||
+                    it.estado == EstadoPedido.EN_CAMINO
+            }
         }
 
         if (despachos.isEmpty()) {

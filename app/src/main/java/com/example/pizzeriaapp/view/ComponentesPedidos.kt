@@ -1,5 +1,10 @@
 package com.example.pizzeriaapp.view
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -89,8 +94,11 @@ internal fun SelectorRepartidor(
             expanded = abierto,
             onDismissRequest = { abierto = false }
         ) {
-            repartidores.sortedBy { it.nombre.lowercase() }.forEach {
-                repartidor ->
+            val ordenados = remember(repartidores) {
+                repartidores.sortedBy { it.nombre.lowercase() }
+            }
+
+            ordenados.forEach { repartidor ->
                 DropdownMenuItem(
                     text = { Text("#${repartidor.posicion} - ${repartidor.nombre}") },
                     onClick = {
@@ -110,31 +118,41 @@ internal fun HistorialPedido(pedido: Pedido) {
     OutlinedButton(
         onClick = { abierto = !abierto },
         modifier = Modifier.fillMaxWidth()
+            .testTag("historial-${pedido.id}")
     ) {
         Text(if (abierto) "Ocultar historial" else "Ver historial")
     }
 
-    if (abierto) {
-        if (pedido.historial.isEmpty()) {
-            Text("Sin actividades registradas antes de esta actualizacion.")
-        }
+    AnimatedVisibility(
+        visible = abierto,
+        enter = fadeIn(tween(350)),
+        exit = fadeOut(tween(250))
+    ) {
+        Column(
+            Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            if (pedido.historial.isEmpty()) {
+                Text("Sin actividades registradas antes de esta actualizacion.")
+            }
 
-        pedido.historial.asReversed().forEach { evento ->
-            Card(Modifier.fillMaxWidth()) {
-                Column(
-                    Modifier.padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Text(
-                        evento.tipo.etiqueta,
-                        style = MaterialTheme.typography.titleSmall
-                    )
-                    Text(formatearEntrega(evento.fechaHora))
-                    Text(evento.detalle)
-                    Text(
-                        "Usuario: ${evento.actorUid}",
-                        style = MaterialTheme.typography.bodySmall
-                    )
+            pedido.historial.asReversed().forEach { evento ->
+                Card(Modifier.fillMaxWidth()) {
+                    Column(
+                        Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            evento.tipo.etiqueta,
+                            style = MaterialTheme.typography.titleSmall
+                        )
+                        Text(formatearEntrega(evento.fechaHora))
+                        Text(evento.detalle)
+                        Text(
+                            "Usuario: ${evento.actorUid}",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
                 }
             }
         }

@@ -289,6 +289,34 @@ class MvvmIntegracionTest {
     }
 
     @Test
+    fun despliegaYOcultaHistorialDePedidos() {
+        prepararCatalogos()
+        abrir("Pedidos")
+        seleccionarPedido()
+
+        elementoPedido("confirmar-pedido").performClick()
+        esperar("Pedido registrado.")
+
+        elementoPedido("historial-1").performClick()
+        esperar("Ocultar historial")
+
+        compose.onNodeWithText(
+            "Pedido registrado. Cliente #1.",
+            substring = true
+        ).assertExists()
+
+        elementoPedido("historial-1").performClick()
+        esperar("Ver historial")
+
+        compose.onNodeWithText(
+            "Pedido registrado. Cliente #1.",
+            substring = true
+        ).assertDoesNotExist()
+
+        volver()
+    }
+
+    @Test
     fun actualizaYCancelaPedidos() {
         prepararCatalogos()
         abrir("Pedidos")

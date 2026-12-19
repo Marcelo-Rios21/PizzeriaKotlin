@@ -273,12 +273,15 @@ class MainActivity : ComponentActivity() {
                                         !app.habilitarAvisos || permisoAvisos,
                                     onConfigurarAvisos = {
                                         startActivity(
-                                            Intent(
-                                                Settings.ACTION_APP_NOTIFICATION_SETTINGS
-                                            ).putExtra(
-                                                Settings.EXTRA_APP_PACKAGE,
-                                                packageName
-                                            )
+                                            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+    Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+        .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+} else {
+    Intent(
+        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+        android.net.Uri.fromParts("package", packageName, null)
+    )
+}
                                         )
                                     },
                                     onReintentarPromociones =
